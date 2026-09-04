@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useDataChannel, useLocalParticipant, useParticipants } from "@livekit/components-react"
 import { DataTopic, type TimerState, type PomodoroModeState, type CountdownModeState } from "@/lib/types"
 
@@ -21,7 +21,19 @@ export default function Timer() {
   const { localParticipant } = useLocalParticipant()
   const participants = useParticipants()
 
-  const isHost = participants.length > 0 && localParticipant.identity === participants[0].identity
+  // Deterministic across clients: earliest joiner wins, identity breaks ties.
+  // Re-evaluates automatically when the host disconnects.
+  const hostIdentity = useMemo(() => {
+    if (participants.length === 0) return null
+    return [...participants].sort((a, b) => {
+      const at = a.joinedAt?.getTime() ?? 0
+      const bt = b.joinedAt?.getTime() ?? 0
+      if (at !== bt) return at - bt
+      return a.identity.localeCompare(b.identity)
+    })[0].identity
+  }, [participants])
+
+  const isHost = hostIdentity !== null && localParticipant.identity === hostIdentity
 
   const broadcastState = useCallback(
     (newState: TimerState) => {
@@ -35,6 +47,13 @@ export default function Timer() {
     },
     [send, isHost],
   )
+
+  // A new participant needs the current state immediately, not on the next tick.
+  useEffect(() => {
+    if (!isHost) return
+    broadcastState(state)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, participants.length])
 
   // Listen for updates from host
   useEffect(() => {

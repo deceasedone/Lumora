@@ -4,12 +4,10 @@ import { useState, useEffect } from "react"
 import { useParams } from "next/navigation"
 import ParticipantList from "./ParticipantList"
 import Chat from "./Chat"
-import { useTheme } from "next-themes"
 import { ThemeSwitcher } from "./ThemeSwitcher"
 import "../lobby.css"
 
 export default function RightPanel() {
-  const { theme } = useTheme()
   const params = useParams()
   const lobbyId = params.lobbyId as string
   const [copyButtonText, setCopyButtonText] = useState("📋 Copy Code")
@@ -35,7 +33,7 @@ export default function RightPanel() {
         document.execCommand("copy")
         setCopyButtonText("✅ Copied!")
         setTimeout(() => setCopyButtonText("📋 Copy Code"), 2000)
-      } catch (fallbackError) {
+      } catch {
         setCopyButtonText("❌ Copy failed")
         setTimeout(() => setCopyButtonText("📋 Copy Code"), 2000)
       }

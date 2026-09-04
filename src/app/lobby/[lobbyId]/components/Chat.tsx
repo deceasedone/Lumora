@@ -10,7 +10,6 @@ import { DataTopic, type ChatMessage } from "@/lib/types"
 export default function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputValue, setInputValue] = useState("")
-  const [isTyping, setIsTyping] = useState(false)
 
   const chatEndRef = useRef<HTMLDivElement>(null)
   const chatScrollAreaRef = useRef<HTMLDivElement>(null)
@@ -75,7 +74,6 @@ export default function Chat() {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setInputValue(e.target.value)
-    setIsTyping(e.target.value.length > 0)
   }
 
   const isConnected = connectionState === ConnectionState.Connected

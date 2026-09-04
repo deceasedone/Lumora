@@ -1,31 +1,51 @@
 // src/app/lobby/page.tsx
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { nanoid } from 'nanoid';
+import { toast } from 'sonner';
 import './join-lobby.css';
 import '@/styles/themes.css';
 
-export default function JoinLobbyPage() {
+import { USER_DATA_KEY } from '@/utils/api';
+import { RequireAuth } from '@/components/require-auth';
+
+function JoinLobbyPage() {
   const [lobbyCode, setLobbyCode] = useState('');
   const [userName, setUserName] = useState('');
   const router = useRouter();
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(USER_DATA_KEY);
+      if (raw) setUserName(JSON.parse(raw).name ?? '');
+    } catch {
+      // Ignore a malformed cache; the field stays editable.
+    }
+  }, []);
+
+  const go = (code: string) => {
+    router.push(`/lobby/${code}?username=${encodeURIComponent(userName.trim())}`);
+  };
+
   const handleJoinLobby = (e: React.FormEvent) => {
     e.preventDefault();
-    if (lobbyCode && userName) {
-      router.push(`/lobby/${lobbyCode}?username=${encodeURIComponent(userName)}`);
+    const code = lobbyCode.trim();
+    if (!userName.trim() || !code) return;
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(code)) {
+      toast.error('That lobby code has invalid characters.');
+      return;
     }
+    go(code);
   };
 
   const handleCreateLobby = () => {
-    if (!userName) {
-      alert('Please enter your name first!');
+    if (!userName.trim()) {
+      toast.error('Enter a display name first.');
       return;
     }
-    const newLobbyCode = nanoid(8);
-    router.push(`/lobby/${newLobbyCode}?username=${encodeURIComponent(userName)}`);
+    go(nanoid(8));
   };
 
   return (
@@ -36,7 +56,8 @@ export default function JoinLobbyPage() {
           type="text"
           value={userName}
           onChange={(e) => setUserName(e.target.value)}
-          placeholder="Enter your name"
+          placeholder="Display name"
+          maxLength={32}
           className="join-lobby-input"
         />
         <form onSubmit={handleJoinLobby} className="join-form">
@@ -47,15 +68,23 @@ export default function JoinLobbyPage() {
             placeholder="Enter lobby code"
             className="join-lobby-input"
           />
-          <button type="submit" disabled={!userName || !lobbyCode} className="join-lobby-button primary">
+          <button type="submit" disabled={!userName.trim() || !lobbyCode.trim()} className="join-lobby-button primary">
             Join
           </button>
         </form>
         <p className="separator">or</p>
-        <button onClick={handleCreateLobby} disabled={!userName} className="join-lobby-button secondary">
+        <button onClick={handleCreateLobby} disabled={!userName.trim()} className="join-lobby-button secondary">
           Create a New Lobby
         </button>
       </div>
     </div>
+  );
+}
+
+export default function JoinLobbyRoute() {
+  return (
+    <RequireAuth>
+      <JoinLobbyPage />
+    </RequireAuth>
   );
 }

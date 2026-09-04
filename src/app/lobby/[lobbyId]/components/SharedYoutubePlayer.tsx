@@ -63,6 +63,7 @@ export default function SharedYoutubePlayer() {
       
       setTimeout(() => { isSyncing.current = false; }, 200);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [message]);
 
 
