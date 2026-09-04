@@ -2,9 +2,8 @@
 
 import { useRouter } from "next/navigation"
 import { useCallback, useState } from "react"
-import { useAtom, useSetAtom } from "jotai"
-import { useTheme } from "next-themes"
-import { BookText, Focus, Volume2, Settings, Palette, User, Users } from "lucide-react"
+import { useAtom } from "jotai"
+import { BarChart3, BookText, Focus, Volume2, Settings, Palette, SlidersHorizontal, User, Users } from "lucide-react"
 
 // Import UI components for popups and dropdowns
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -13,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { AudioManager } from "@/components/beats" // <-- We need to render this component for it to work
 import { Journal } from "@/components/journal"
 import { AbsoluteFocusOverlay, MobileNavbar } from "@/components/overlay" // <-- Assuming UserSettings can be a standalone content component
-import { ProfileModal } from "@/components/profile-modal"
+import { ProfilePopup } from "@/components/profile-popup"
 import { Player } from "@/components/player"
 import { Stopwatch } from "@/components/stopwatch"
 import { Todo } from "@/components/todo"
@@ -29,11 +28,17 @@ import {
   openAmbientDrawerAtom,
 } from "@/context/data"
 import { BottomHeader } from "@/components/bottom-header"
+import { RequireAuth } from "@/components/require-auth"
+import { ThemeDropdown } from "@/components/theme-toggle"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { SettingsSheet } from "@/components/settings-sheet"
+import { TimerTitle } from "@/components/timer-title"
+import { openSettingsAtom } from "@/context/settings"
+import { toast } from "sonner"
 
 // Import IDB utilities for settings dropdown
 import { clearStoreByName, IDB_STORES, STORES } from "@/utils/idb.util"
 import { logout } from "@/utils/api";
-import { useEffect } from "react";
 
 import "@/styles/themes.css"
 
@@ -66,7 +71,7 @@ function GradientAbsoluteFocusButton() {
   }, [isFocusMode, handleFullscreenToggle, setIsFocusMode]);
 
   return (
-    <GradientNavButton title="Focus" gradientFrom="#80FF72" gradientTo="#7EE8FA" onClick={toggleFocusMode}>
+    <GradientNavButton title="Focus" gradientFrom="#80FF72" gradientTo="#7EE8FA" active={isFocusMode} onClick={toggleFocusMode}>
       <Focus className="h-4 w-4" />
     </GradientNavButton>
   )
@@ -74,9 +79,9 @@ function GradientAbsoluteFocusButton() {
 
 // Audio Manager Button (controlled by a global atom)
 function GradientAudioManagerButton() {
-  const setDrawerOpen = useSetAtom(openAmbientDrawerAtom)
+  const [drawerOpen, setDrawerOpen] = useAtom(openAmbientDrawerAtom)
   return (
-    <GradientNavButton title="Audio" gradientFrom="#ffa9c6" gradientTo="#f434e2" onClick={() => setDrawerOpen(true)}>
+    <GradientNavButton title="Audio" gradientFrom="#ffa9c6" gradientTo="#f434e2" active={drawerOpen} onClick={() => setDrawerOpen(true)}>
       <Volume2 className="h-4 w-4" />
     </GradientNavButton>
   )
@@ -84,10 +89,19 @@ function GradientAudioManagerButton() {
 
 // Journal Button (You already did this one perfectly!)
 function JournalNavButton() {
-  const setJournalOpen = useSetAtom(openJournalAtom)
+  const [journalOpen, setJournalOpen] = useAtom(openJournalAtom)
   return (
-    <GradientNavButton title="Journal" gradientFrom="#FF9966" gradientTo="#FF5E62" onClick={() => setJournalOpen(true)}>
+    <GradientNavButton title="Journal" gradientFrom="#FF9966" gradientTo="#FF5E62" active={journalOpen} onClick={() => setJournalOpen(true)}>
       <BookText className="h-4 w-4" />
+    </GradientNavButton>
+  )
+}
+
+function GradientStatsButton() {
+  const router = useRouter()
+  return (
+    <GradientNavButton title="Stats" gradientFrom="#F7971E" gradientTo="#FFD200" onClick={() => router.push("/stats")}>
+      <BarChart3 className="h-4 w-4" />
     </GradientNavButton>
   )
 }
@@ -105,17 +119,22 @@ function GradientLobbyButton() {
 // User Settings Button (replicates the DropdownMenu from overlay.tsx)
 function GradientUserSettingNavButton() {
   const [isProfileOpen, setIsProfileOpen] = useState(false)
+  const [pendingClear, setPendingClear] = useState<"video" | "everything" | null>(null)
+  const [settingsOpen, setSettingsOpen] = useAtom(openSettingsAtom)
 
   const storeClearHandler = async (name: IDB_STORES) => {
     try {
       await clearStoreByName(name)
+      toast.success(`Cleared ${name} data`)
     } catch {
-      console.error("COULD NOT CLEAR DATA")
+      toast.error(`Couldn't clear ${name} data`)
     }
   }
 
   const handleClearEverything = async () => {
-    STORES.map(async (store) => storeClearHandler(store))
+    await Promise.all(STORES.map((store) => clearStoreByName(store)))
+    toast.success("Local data cleared. Reloading…")
+    setTimeout(() => window.location.reload(), 800)
   }
 
   const router = useRouter();
@@ -126,13 +145,13 @@ function GradientUserSettingNavButton() {
 
   return (
     <>
-      <ProfileModal
+      <ProfilePopup
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <GradientNavButton title="Settings" gradientFrom="#FFD700" gradientTo="#FFA500">
+          <GradientNavButton title="Settings" gradientFrom="#FFD700" gradientTo="#FFA500" active={settingsOpen || isProfileOpen}>
             <Settings className="h-4 w-4" />
           </GradientNavButton>
         </DropdownMenuTrigger>
@@ -141,67 +160,54 @@ function GradientUserSettingNavButton() {
             <User className="mr-2 h-4 w-4" />
             <span>Profile</span>
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+            <SlidersHorizontal className="mr-2 h-4 w-4" />
+            <span>Timer &amp; alerts</span>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => storeClearHandler("video")}>Clear Video List</DropdownMenuItem>
-          <DropdownMenuItem className="text-red-500" onClick={handleClearEverything}>Clear Everything</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setPendingClear("video")}>Clear Video List</DropdownMenuItem>
+          <DropdownMenuItem className="text-[var(--destructive)]" onSelect={() => setPendingClear("everything")}>Clear Everything</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-red-500" onClick={handleLogout}>Logout</DropdownMenuItem>
+          <DropdownMenuItem className="text-[var(--destructive)]" onClick={handleLogout}>Logout</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <ConfirmDialog
+        open={pendingClear !== null}
+        onOpenChange={(open) => !open && setPendingClear(null)}
+        title={pendingClear === "everything" ? "Clear all local data?" : "Clear your video list?"}
+        description={
+          pendingClear === "everything"
+            ? "Removes your saved videos, focus history, daily goal and local settings from this browser. Tasks and journal entries stay on your account."
+            : "Removes every video you've added to the playlist on this device."
+        }
+        confirmLabel={pendingClear === "everything" ? "Clear everything" : "Clear list"}
+        destructive
+        onConfirm={async () => {
+          if (pendingClear === "everything") await handleClearEverything()
+          else await storeClearHandler("video")
+          setPendingClear(null)
+        }}
+      />
     </>
   )
 }
 
-// Theme Dropdown (uses a DropdownMenu)
 function GradientThemeDropdown() {
-  const { setTheme, theme: currentTheme } = useTheme()
-  
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <ThemeDropdown
+      trigger={
         <GradientNavButton title="Theme" gradientFrom="#9333EA" gradientTo="#C084FC">
           <Palette className="h-4 w-4" />
         </GradientNavButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent 
-        align="end" 
-        className="w-80 max-h-[70vh] overflow-y-auto p-2"
-        sideOffset={8}
-      >
-        <div className="grid grid-cols-2 gap-1">
-          {themes.map(theme => (
-            <DropdownMenuItem
-              key={theme}
-              onClick={() => setTheme(theme)}
-              onMouseEnter={() => setTheme(theme)} // <-- Restore hover-to-preview functionality
-              className={`
-                relative flex items-center justify-center rounded-md px-3 py-2 text-sm font-medium
-                transition-all duration-200 hover:bg-accent hover:text-accent-foreground
-                ${currentTheme === theme ? 'bg-accent text-accent-foreground ring-2 ring-primary' : 'text-muted-foreground'}
-                focus:bg-accent focus:text-accent-foreground
-                group cursor-pointer
-              `}
-            >
-              <span className="truncate">
-                {theme.split('-').map(word => 
-                  word.charAt(0).toUpperCase() + word.slice(1)
-                ).join(' ')}
-              </span>
-              {currentTheme === theme && (
-                <div className="absolute right-2 h-2 w-2 rounded-full bg-primary" />
-              )}
-            </DropdownMenuItem>
-          ))}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    />
   )
 }
 
 // Import the MinimalToggle component at the top of the file with other imports
 import { MinimalToggle } from "@/components/ui/toggle"
 
-import { themes } from "@/styles/themes"
 
 // Immersive Mode Switch with MinimalToggle
 function ImmersiveModeSwitch() {
@@ -226,20 +232,16 @@ function ImmersiveModeSwitch() {
 
 
 // --- MAIN DASHBOARD PAGE ---
-export default function DashboardPage() {
-  const router = useRouter();
-  useEffect(() => {
-    if (typeof window !== "undefined" && !localStorage.getItem("authToken")) {
-      router.push("/auth");
-    }
-  }, [router]);
+function DashboardPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] font-[family-name:var(--font-geist-sans)]">
       {/* These components are controlled by atoms and can be placed at the top level */}
       
+      <TimerTitle />
       <AbsoluteFocusOverlay />
       <Journal />
       <AudioManager />
+      <SettingsSheet />
 
       <div className="flex h-screen flex-col overflow-hidden lg:overflow-hidden">
         <nav className="flex h-16 shrink-0 items-center border-b border-[var(--border)] bg-[var(--card)] px-6">
@@ -253,6 +255,7 @@ export default function DashboardPage() {
               <GradientAbsoluteFocusButton />
               <GradientAudioManagerButton />
               <JournalNavButton />
+              <GradientStatsButton />
               <GradientLobbyButton />
               <GradientUserSettingNavButton />
               <GradientThemeDropdown />
@@ -290,5 +293,13 @@ export default function DashboardPage() {
         </main>
       </div>
     </div>
+  )
+}
+
+export default function DashboardPageRoute() {
+  return (
+    <RequireAuth>
+      <DashboardPage />
+    </RequireAuth>
   )
 }

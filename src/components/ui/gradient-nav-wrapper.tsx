@@ -8,7 +8,6 @@ interface GradientNavWrapperProps {
   className?: string
 }
 
-// THIS COMPONENT IS CORRECT - NO CHANGES NEEDED
 export function GradientNavWrapper({ children, className }: GradientNavWrapperProps) {
   return <div className={cn("flex items-center gap-3", className)}>{children}</div>
 }
