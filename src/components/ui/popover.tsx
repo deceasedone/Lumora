@@ -26,6 +26,7 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
+        data-lenis-prevent
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
