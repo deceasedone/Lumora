@@ -1,8 +1,10 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
-  // Emits a self-contained server bundle for the Docker image.
-  output: "standalone",
+  // Only for the Docker image. Standalone output symlinks the traced
+  // dependency tree, which Windows refuses without Developer Mode, and Vercel
+  // packages its own output anyway — so keep it opt-in.
+  ...(process.env.BUILD_STANDALONE === "true" ? { output: "standalone" as const } : {}),
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "img.youtube.com" },

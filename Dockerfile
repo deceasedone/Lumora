@@ -10,6 +10,8 @@ FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+# Produces .next/standalone for the slim runner stage below.
+ENV BUILD_STANDALONE=true
 RUN pnpm run build
 
 FROM base AS runner
