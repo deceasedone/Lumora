@@ -1,12 +1,11 @@
 import { LOFI_CHANNELS, VideoItem } from "@/data/lofi"
 import { atom } from "jotai"
 
+import { DEFAULT_POMODORO, type PomodoroSettings } from "@/context/settings"
+
 import { SessionData } from "@/components/stopwatch"
 
-interface PomodoroDurationType {
-  focus: number
-  break: number
-}
+
 
 export interface TodosInfo {
   completed: number
@@ -14,6 +13,14 @@ export interface TodosInfo {
 }
 
 export const allTodosAtom = atom<import("@/utils/api").Todo[]>([])
+
+export const todosLoadedAtom = atom<boolean>(false)
+
+export const todosLoadingAtom = atom<boolean>(false)
+
+// Focus accrued by the session that is running right now, in ms.
+// Counts up in every mode, unlike timerAtom which counts down for timers.
+export const currentSessionFocusMsAtom = atom<number>(0)
 
 const ONE_HOUR = 60 * 60 * 1000
 
@@ -38,10 +45,7 @@ export const timerAtom = atom<number>(0)
 
 export const isPomodoroBreakAtom = atom<boolean>(false)
 
-export const PomodoroDurationsAtom = atom<PomodoroDurationType>({
-  focus: 25 * 60 * 1000,
-  break: 5 * 60 * 1000,
-})
+export const PomodoroDurationsAtom = atom<PomodoroSettings>(DEFAULT_POMODORO)
 
 export const allSessionSavedDataAtom = atom<SessionData[]>([])
 
