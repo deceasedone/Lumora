@@ -1,6 +1,6 @@
 "use client"
 
-import React, { JSX, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import React, { JSX, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { useForm } from "react-hook-form"
@@ -19,35 +19,31 @@ import {
   Trash2Icon,
   User,
   VideoIcon,
-  XIcon,
   YoutubeIcon,
   LogOutIcon,
   MinusIcon,
 } from "lucide-react"
 
-import { cn, formatTimeMain } from "@/lib/utils"
+import { cn, formatDuration } from "@/lib/utils"
+import { useTodayFocusMs } from "@/hooks/use-today-focus"
 import {
   AllVideosListAtom,
   CurrentlyPlayingMediaAtom,
   dailyGoalAtom,
-  isPomodoroBreakAtom,
   openAmbientDrawerAtom,
   openJournalAtom,
   showAbsoluteFocusAtom,
-  timerAtom,
 } from "@/context/data"
-import { BREAK_ACTIVITIES, BREAK_QUOTES } from "@/data/lofi"
+import type { VideoItem } from "@/data/lofi"
 import {
   clearStoreByName,
   deleteVideoFromList,
-  IDB_STORES,
   setDailyGoalIDB,
   updateVideoList,
 } from "@/utils/idb.util"
 
 import { Button } from "@/components/ui/button"
 import { SheetTitle } from "@/components/ui/sheet"
-import Link from "next/link"
 import {
   Drawer,
   DrawerClose,
@@ -64,9 +60,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "./ui/form"
 import { Input } from "./ui/input"
@@ -79,6 +72,7 @@ import {
 } from "./ui/sheet"
 import { ThemeDropdown } from "./theme-toggle"
 import { ProfilePopup } from "./profile-popup"
+import { logout } from "@/utils/api"
 
 const ONE_HOUR = 60 * 60 * 1000
 const MAX_FOCUS_TIME = 12 * ONE_HOUR
@@ -93,7 +87,7 @@ interface TimeDisplayProps {
   }
 }
 
-function formatCurrentTime(useLocalTime = false): {
+function formatCurrentTime(): {
   time: string
   period: string | null
 } {
@@ -147,7 +141,7 @@ function TimeDisplay({ displayValues }: TimeDisplayProps) {
 
 export function DailyGoalDrawerTrigger() {
   const [goal, setGoal] = useAtom(dailyGoalAtom)
-  const timer = useAtomValue(timerAtom)
+  const todayFocus = useTodayFocusMs()
   const [isOpen, setIsOpen] = useState(false)
 
   const form = useForm({
@@ -170,7 +164,7 @@ export function DailyGoalDrawerTrigger() {
   }
 
   // Calculate SVG ring progress
-  const percent = goal > 0 ? Math.min((timer / goal) * 100, 100) : 0
+  const percent = goal > 0 ? Math.min((todayFocus / goal) * 100, 100) : 0
   const radius = 42 // Larger radius for a prominent circle
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (percent / 100) * circumference
@@ -210,11 +204,11 @@ export function DailyGoalDrawerTrigger() {
           
           {/* Centered Text */}
           <div className="absolute inset-0 flex flex-col items-center justify-center pt-[2px]">
-            <span className="text-[26px] sm:text-[32px] font-bold text-[var(--primary)] leading-none tracking-tight">
-              {goal > 0 ? goal / ONE_HOUR : "-"}
+            <span className="text-[22px] sm:text-[26px] font-bold text-[var(--primary)] leading-none tracking-tight tabular-nums">
+              {Math.round(percent)}%
             </span>
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[var(--muted-foreground)] mt-1 tracking-widest">
-              Goal
+            <span className="text-[8px] sm:text-[9px] font-bold uppercase text-[var(--muted-foreground)] mt-1 tracking-widest tabular-nums">
+              {formatDuration(todayFocus)} / {goal / ONE_HOUR}h
             </span>
           </div>
         </button>
@@ -307,15 +301,6 @@ export function UserSettingNavButton({
 }) {
   const [isProfileOpen, setIsProfileOpen] = useState(false)
 
-  const storeClearHandler = async (name: IDB_STORES) => {
-    try {
-      await clearStoreByName(name)
-      toast.success(`${name} data has been cleared`)
-    } catch (e) {
-      toast.error(`Failed to clear ${name} data`)
-    }
-  }
-
   return (
     <>
       <ProfilePopup
@@ -340,8 +325,8 @@ export function UserSettingNavButton({
 
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onClick={() => {
-              localStorage.removeItem("authToken")
+            onClick={async () => {
+              await logout()
               window.location.href = "/auth"
             }}
           >
@@ -385,11 +370,11 @@ export function AbsoluteFocusButton({
 
 export function AbsoluteFocusOverlay(): JSX.Element | null {
   const [isFocusMode, setIsFocusMode] = useAtom(showAbsoluteFocusAtom)
-  const [currentTime, setCurrentTime] = useState(formatCurrentTime(true))
+  const [currentTime, setCurrentTime] = useState(formatCurrentTime())
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setCurrentTime(formatCurrentTime(true))
+      setCurrentTime(formatCurrentTime())
     }, CLOCK_UPDATE_INTERVAL)
     return () => clearInterval(interval)
   }, [])
@@ -447,6 +432,92 @@ export function AbsoluteFocusOverlay(): JSX.Element | null {
   )
 }
 
+function AddVideoForm({ onAdded }: { onAdded: (v: VideoItem) => void }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const form = useForm({
+    resolver: zodResolver(z.object({ url: z.string().url() })),
+    defaultValues: { url: "" },
+  })
+
+  const onSubmit = async (data: { url: string }) => {
+    try {
+      if (!data.url.includes("youtube.com") && !data.url.includes("youtu.be")) {
+        toast.error("Please enter a valid YouTube URL.")
+        return
+      }
+
+      const response = await fetch(
+        `https://www.youtube.com/oembed?url=${data.url}&format=json`
+      )
+      if (!response.ok) {
+        throw new Error("Failed to fetch video details")
+      }
+      const details = await response.json()
+
+      const newVideo = {
+        id: crypto.randomUUID(),
+        url: data.url,
+        title: details.title || "YouTube Video",
+        author: details.author_name || "YouTube",
+      }
+      await updateVideoList(newVideo)
+      onAdded(newVideo)
+      toast.success("Video added successfully!")
+      form.reset()
+      setIsOpen(false)
+    } catch (error) {
+      console.error(error)
+      toast.error("Failed to add video. Please check the URL and try again.")
+    }
+  }
+
+  return (
+    <Drawer open={isOpen} onOpenChange={setIsOpen}>
+      <DrawerTrigger asChild>
+        <Button>
+          <PlusIcon className="mr-2 h-4 w-4" />
+          Add Video
+        </Button>
+      </DrawerTrigger>
+      <DrawerContent className="p-4">
+        <div className="mx-auto w-full max-w-sm">
+          <DrawerHeader className="p-0 text-center">
+            <DrawerTitle>Add a new video</DrawerTitle>
+            <DrawerDescription>
+              Enter the URL of the YouTube video you want to add.
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="py-8">
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="url"
+                  render={({ field }) => (
+                    <FormItem>
+                      <Label>YouTube URL</Label>
+                      <FormControl>
+                        <Input placeholder="https://www.youtube.com/watch?v=..." {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <DrawerClose asChild>
+                    <Button variant="outline">Cancel</Button>
+                  </DrawerClose>
+                  <Button type="submit">Add</Button>
+                </div>
+              </form>
+            </Form>
+          </div>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  )
+}
+
 export function AllVideoPanel() {
   const [videos, setVideos] = useAtom(AllVideosListAtom)
   const setCurrentlyPlaying = useSetAtom(CurrentlyPlayingMediaAtom)
@@ -462,7 +533,7 @@ export function AllVideoPanel() {
       await deleteVideoFromList(url)
       setVideos((prev) => prev.filter((v) => v.url !== url))
       toast.success("Video removed from playlist")
-    } catch (error) {
+    } catch {
       toast.error("Failed to remove video")
     }
   }
@@ -472,7 +543,7 @@ export function AllVideoPanel() {
       await clearStoreByName("video")
       setVideos([])
       toast.success("Playlist cleared")
-    } catch (error) {
+    } catch {
       toast.error("Failed to clear playlist")
     }
   }
@@ -480,92 +551,6 @@ export function AllVideoPanel() {
   const filteredVideos = videos.filter((video) =>
     video.title.toLowerCase().includes(searchQuery.toLowerCase())
   )
-
-  function AddVideoForm() {
-    const [isOpen, setIsOpen] = useState(false)
-    const form = useForm({
-      resolver: zodResolver(z.object({ url: z.string().url() })),
-      defaultValues: { url: "" },
-    })
-
-    const onSubmit = async (data: { url: string }) => {
-      try {
-        if (!data.url.includes("youtube.com") && !data.url.includes("youtu.be")) {
-          toast.error("Please enter a valid YouTube URL.")
-          return
-        }
-
-        const response = await fetch(
-          `https://www.youtube.com/oembed?url=${data.url}&format=json`
-        )
-        if (!response.ok) {
-          throw new Error("Failed to fetch video details")
-        }
-        const details = await response.json()
-
-        const newVideo = {
-          id: crypto.randomUUID(),
-          url: data.url,
-          title: details.title || "YouTube Video",
-          author: details.author_name || "YouTube",
-        }
-        await updateVideoList(newVideo)
-        setVideos((prev) => [...prev, newVideo])
-        toast.success("Video added successfully!")
-        form.reset()
-        setIsOpen(false)
-      } catch (error) {
-        console.error(error)
-        toast.error("Failed to add video. Please check the URL and try again.")
-      }
-    }
-
-    return (
-      <Drawer open={isOpen} onOpenChange={setIsOpen}>
-        <DrawerTrigger asChild>
-          <Button>
-            <PlusIcon className="mr-2 h-4 w-4" />
-            Add Video
-          </Button>
-        </DrawerTrigger>
-        <DrawerContent className="p-4">
-          <div className="mx-auto w-full max-w-sm">
-            <DrawerHeader className="p-0 text-center">
-              <DrawerTitle>Add a new video</DrawerTitle>
-              <DrawerDescription>
-                Enter the URL of the YouTube video you want to add.
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="py-8">
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                  <FormField
-                    control={form.control}
-                    name="url"
-                    render={({ field }) => (
-                      <FormItem>
-                        <Label>YouTube URL</Label>
-                        <FormControl>
-                          <Input placeholder="https://www.youtube.com/watch?v=..." {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <DrawerClose asChild>
-                      <Button variant="outline">Cancel</Button>
-                    </DrawerClose>
-                    <Button type="submit">Add</Button>
-                  </div>
-                </form>
-              </Form>
-            </div>
-          </div>
-        </DrawerContent>
-      </Drawer>
-    )
-  }
 
   return (
     <Sheet>
@@ -593,7 +578,7 @@ export function AllVideoPanel() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
           <div className="grid grid-cols-2 gap-2">
-            <AddVideoForm />
+            <AddVideoForm onAdded={(v) => setVideos((prev) => [...prev, v])} />
             <Button variant="outline" onClick={handleClearAll} disabled={videos.length === 0}>
               <Trash2Icon className="mr-2 h-4 w-4" />
               Clear All
@@ -710,35 +695,6 @@ export function MobileNavbar() {
           </div>
         </DrawerContent>
       </Drawer>
-    </div>
-  )
-}
-
-export function BottomHeader() {
-  const isAbsFocusMode = useAtomValue(showAbsoluteFocusAtom)
-
-  if (isAbsFocusMode) {
-    return null
-  }
-
-  return (
-    <div
-      className={cn(
-        "hidden w-full items-center justify-between lg:flex",
-        isAbsFocusMode && "!hidden"
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <ThemeDropdown />
-        <DailyGoalDrawerTrigger />
-      </div>
-      <div className="flex items-center gap-2">
-        <AbsoluteFocusButton />
-        <UserSettingNavButton />
-        <Link href="/lobby">
-          <Button variant="outline">Lobby</Button>
-        </Link>
-      </div>
     </div>
   )
 }
