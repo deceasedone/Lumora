@@ -1,28 +1,55 @@
-version: '3.8'
-
 services:
-  # --- Add this 'db' service ---
   db:
-    image: postgres:15 # Use a specific version of the official Postgres image
+    image: postgres:16-alpine
     container_name: lumora_db
-    restart: always
+    restart: unless-stopped
     environment:
-      # These are the credentials the database will be created with.
-      # You will use these in your backend's .env file.
-      POSTGRES_USER: lumora_user
-      POSTGRES_PASSWORD: LocalPostgresPass # <-- CHANGE THIS to a secure password
-      POSTGRES_DB: lumora_db
+      POSTGRES_USER: ${POSTGRES_USER:-lumora_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-lumora_db}
     ports:
-      # This maps your local machine's port 5432 to the container's port 5432.
-      # If you have another Postgres instance running locally, change the first number (e.g., "5433:5432").
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      # This line makes sure your data persists even if you stop/remove the container.
       - lumora-db-data:/var/lib/postgresql/data
+      - ../Lumora-bk/src/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lumora_user} -d ${POSTGRES_DB:-lumora_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
-  # You might have other services here for your frontend, etc.
-  # ...
+  backend:
+    build: ../Lumora-bk
+    container_name: lumora_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      PGSSL: disable
+      DATABASE_URL: postgres://${POSTGRES_USER:-lumora_user}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-lumora_db}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    ports:
+      - "3001:3001"
 
-# This defines the named volume we referenced above.
+  frontend:
+    build: .
+    container_name: lumora_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      NEXT_PUBLIC_LIVEKIT_URL: ${NEXT_PUBLIC_LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    ports:
+      - "3000:3000"
+
 volumes:
   lumora-db-data:
