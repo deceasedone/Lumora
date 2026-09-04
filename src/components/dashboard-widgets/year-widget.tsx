@@ -4,12 +4,7 @@ import { useEffect, useState } from "react"
 import { DotGridProgress } from "./dot-progress" // Ensure correct path!
 import { ArrowRightLeft } from "lucide-react"
 
-function isLeapYear(year: number) {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
-}
-
 const MODES = ["YEAR", "WEEK", "DAY", "HOUR"] as const
-type Mode = typeof MODES[number]
 
 export function YearWidget() {
   const [modeIndex, setModeIndex] = useState(0)

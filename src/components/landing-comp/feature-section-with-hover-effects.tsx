@@ -1,6 +1,6 @@
 import type React from "react"
 import { cn } from "@/lib/utils"
-import { Timer, LayoutDashboard, Cat, Palette, Music, Users, Brain, Zap, PlaySquare } from "lucide-react"
+import { Timer, LayoutDashboard, Cat, Palette, Music, Users, Zap, PlaySquare } from "lucide-react"
 
 export function FeaturesSectionWithHoverEffects() {
   const features = [

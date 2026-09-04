@@ -181,7 +181,6 @@ const HowItWorks: React.FC<HowItWorksProps> = ({
   autoPlay = false,
   autoPlayInterval = 5000,
   showProgress = true,
-  variant = "carousel",
 }) => {
   const [currentStep, setCurrentStep] = useState(0)
   const [isPlaying, setIsPlaying] = useState(autoPlay)

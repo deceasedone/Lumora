@@ -1121,7 +1121,7 @@ export function ShimejiProvider({
               m.exec = null;
               pickBehavior(m, b?.nextBehaviors?.length ? b.nextBehaviors : undefined);
             }
-          } catch (e) {
+          } catch {
             m.exec = null;
             if (dragging.current?.id === m.id && dragging.current.started) {
               // broke free from the cursor

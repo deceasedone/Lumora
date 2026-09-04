@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { HeroSection } from "@/components/landing-comp/3d-hero-section-boxes"
 import { Features } from "@/components/landing-comp/features"
 import { HowItWorks } from "@/components/landing-comp/how-it-works"
