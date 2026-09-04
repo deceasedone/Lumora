@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -30,6 +30,31 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
   })
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [nextPath, setNextPath] = useState("/dashboard");
+  const [particles, setParticles] = useState<
+    { left: number; top: number; duration: number; delay: number }[]
+  >([]);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setParticles(
+      Array.from({ length: 20 }, () => ({
+        left: Math.random() * 100,
+        top: Math.random() * 100,
+        duration: 3 + Math.random() * 2,
+        delay: Math.random() * 2,
+      }))
+    );
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("expired") === "1") {
+      setError("Your session expired. Please sign in again.");
+    }
+    const next = params.get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) setNextPath(next);
+  }, []);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -56,9 +81,8 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
         );
       }
       if (result && result.token) {
-        localStorage.setItem("authToken", result.token);
-        localStorage.setItem("userData", JSON.stringify(result.user));
-        router.push("/dashboard");
+        // login()/register() already put the token in memory and set the cookie.
+        router.push(nextPath);
       } else {
         setError("Invalid response from server");
       }
@@ -87,24 +111,18 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
         {/* Soft ambient wash */}
         <div className="absolute inset-0 bg-gradient-to-br from-[#E8F0EC] via-[#F8F6F2] to-[#E8F0EC]" />
 
-        {/* Animated Particles */}
-        <div className="absolute inset-0 overflow-hidden">
-          {[...Array(20)].map((_, i) => (
+        {/* Animated Particles — client-only so SSR and hydration agree */}
+        <div className="absolute inset-0 overflow-hidden motion-reduce:hidden">
+          {particles.map((p, i) => (
             <motion.div
               key={i}
               className="absolute w-1 h-1 bg-[#7AB8A8]/30 rounded-full"
-              style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-              }}
-              animate={{
-                y: [0, -100, 0],
-                opacity: [0, 1, 0],
-              }}
+              style={{ left: `${p.left}%`, top: `${p.top}%` }}
+              animate={{ y: [0, -100, 0], opacity: [0, 1, 0] }}
               transition={{
-                duration: 3 + Math.random() * 2,
+                duration: p.duration,
                 repeat: Number.POSITIVE_INFINITY,
-                delay: Math.random() * 2,
+                delay: p.delay,
               }}
             />
           ))}

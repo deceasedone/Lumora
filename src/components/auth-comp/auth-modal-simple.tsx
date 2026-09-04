@@ -9,6 +9,6 @@ interface AuthModalSimpleProps {
   onSwitchType: (type: "login" | "signup") => void
 }
 
-export function AuthModalSimple({ type, initialEmail, onClose, onSwitchType }: AuthModalSimpleProps) {
+export function AuthModalSimple({ type, initialEmail, onClose }: AuthModalSimpleProps) {
   return <AuthPage onClose={onClose} initialMode={type} initialEmail={initialEmail} />
 }

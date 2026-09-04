@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "./ui/button"
 import { useRouter } from "next/navigation"
 import { ProductivityLogo } from "./ui/ProductivityLogo"
+import { getMe, logout, USER_DATA_KEY } from "@/utils/api"
 
 type ProfilePopupProps = {
   isOpen: boolean
@@ -13,31 +14,39 @@ type ProfilePopupProps = {
 
 export function ProfilePopup({ isOpen, onClose }: ProfilePopupProps) {
   const router = useRouter()
-  const [user, setUser] = useState<{name: string, email: string} | null>(null)
+  const [user, setUser] = useState<{ name: string; email: string } | null>(null)
   const [loading, setLoading] = useState(true)
   
   useEffect(() => {
-    const fetchUser = () => {
-      try {
-        const userData = localStorage.getItem("userData");
-        if (userData) {
-          setUser(JSON.parse(userData));
-        }
-      } catch (error) {
-        console.error('Failed to parse user data:', error)
-      } finally {
-        setLoading(false)
-      }
+    if (!isOpen) return
+    let cancelled = false
+
+    // Show the cached value instantly, then reconcile with the server.
+    try {
+      const cached = localStorage.getItem(USER_DATA_KEY)
+      if (cached) setUser(JSON.parse(cached))
+    } catch {
+      // A corrupt cache just means we wait for the fetch.
     }
 
-    if (isOpen) {
-      fetchUser()
-    }
+    ;(async () => {
+      try {
+        const fresh = await getMe()
+        if (cancelled) return
+        setUser(fresh)
+        localStorage.setItem(USER_DATA_KEY, JSON.stringify(fresh))
+      } catch (error) {
+        console.error("Failed to load profile:", error)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+
+    return () => { cancelled = true }
   }, [isOpen])
   
-  const handleSignOut = () => {
-    localStorage.removeItem("authToken")
-    localStorage.removeItem("userData")
+  const handleSignOut = async () => {
+    await logout()
     router.push("/auth")
   }
 
