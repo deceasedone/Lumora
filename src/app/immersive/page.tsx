@@ -15,6 +15,8 @@ import {
   ChevronLeft,
   Shuffle,
   ChevronRight,
+  SlidersHorizontal,
+  Sparkles,
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -26,7 +28,16 @@ import { Todo } from "@/components/todo"
 import { Stopwatch } from "@/components/stopwatch"
 import { openAmbientDrawerAtom, openJournalAtom, showAbsoluteFocusAtom } from "@/context/data"
 import { ImmersiveLogo } from "@/components/ImmersiveLogo"
+import { SettingsSheet } from "@/components/settings-sheet"
+import { useShimeji } from "@/components/shimeji/ShimejiSpec"
+import { TimerTitle } from "@/components/timer-title"
+import { openSettingsAtom } from "@/context/settings"
 import { wallpaperData, allWallpapers, type Wallpaper } from "@/lib/wallpaper-data"
+import { getSetting, setSetting } from "@/utils/idb.util"
+import { saveSettings } from "@/hooks/use-settings-sync"
+import { RequireAuth } from "@/components/require-auth"
+
+import "@/styles/themes.css"
 
 // YouTube Player API types as interfaces
 export interface YouTubePlayer {
@@ -455,7 +466,7 @@ function WallpaperSelectionModal({
 }
 
 // --- Main Page Component ---
-export default function ImmersivePage() {
+function ImmersivePage() {
   const router = useRouter()
   // --- State Management ---
   const [currentWallpaper, setCurrentWallpaper] = useState<Wallpaper | undefined>(
@@ -466,14 +477,20 @@ export default function ImmersivePage() {
   const [, setJournalOpen] = useAtom(openJournalAtom)
   const [isAmbientDrawerOpen, setAmbientDrawerOpen] = useAtom(openAmbientDrawerAtom)
   const [isWallpaperModalOpen, setIsWallpaperModalOpen] = useState(false)
+  const [, setSettingsOpen] = useAtom(openSettingsAtom)
+  const { summon, count: companionCount } = useShimeji()
   const [, setYouTubePlayer] = useState<YouTubePlayer | null>(null)
   const [isApiReady, setIsApiReady] = useState(false)
 
+  // Reopen on whatever the user was last watching.
   useEffect(() => {
-    if (typeof window !== "undefined" && !localStorage.getItem("authToken")) {
-      router.push("/auth")
-    }
-  }, [router])
+    ;(async () => {
+      const savedId = await getSetting<string>("lastWallpaperId")
+      if (!savedId) return
+      const match = allWallpapers.find((w) => w.id === savedId)
+      if (match) setCurrentWallpaper(match)
+    })()
+  }, [])
 
   useEffect(() => {
     setIsClient(true)
@@ -495,15 +512,11 @@ export default function ImmersivePage() {
     }
   }, [])
 
-  // Debug current wallpaper changes
   useEffect(() => {
     if (!currentWallpaper) return
-    console.log("Current Wallpaper changed:", currentWallpaper)
-
-    if (currentWallpaper.type === "youtube") {
-      console.log("YouTube video ID:", currentWallpaper.id)
-      console.log("YouTube API loaded:", typeof window !== "undefined" && window.YT)
-    }
+    void setSetting("lastWallpaperId", currentWallpaper.id)
+    const t = setTimeout(() => void saveSettings({ lastWallpaperId: String(currentWallpaper.id) }), 1500)
+    return () => clearTimeout(t)
   }, [currentWallpaper])
 
   // --- Event Handlers ---
@@ -535,7 +548,6 @@ export default function ImmersivePage() {
   }
 
   const handleYouTubeReady = (event: { target: YouTubePlayer }) => {
-    console.log("YouTube player ready:", event.target)
     const player = event.target
     setYouTubePlayer(player)
     try {
@@ -554,7 +566,6 @@ export default function ImmersivePage() {
   }
 
   const handleYouTubeStateChange = (event: { data: number; target: YouTubePlayer }) => {
-    console.log("YouTube state change:", event.data)
     // If video ends, replay it (0 = ended state)
     if (event.data === 0) {
       event.target.playVideo()
@@ -689,6 +700,15 @@ export default function ImmersivePage() {
                   >
                     <AudioLines />
                   </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setSettingsOpen(true)}
+                    className="rounded-full hover:bg-white/20"
+                    title="Timer & alerts"
+                  >
+                    <SlidersHorizontal />
+                  </Button>
                   <div onClick={(e) => e.stopPropagation()}>
                     <ThemeDropdown />
                   </div>
@@ -755,6 +775,22 @@ export default function ImmersivePage() {
                 >
                   <Video />
                 </Button>
+
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => summon()}
+                  className="relative rounded-full hover:bg-white/20"
+                  title={`Summon random companion${companionCount > 0 ? ` (${companionCount} active)` : ""}`}
+                  aria-label="Summon random companion"
+                >
+                  <Sparkles />
+                  {companionCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-bold text-black tabular-nums">
+                      {companionCount}
+                    </span>
+                  )}
+                </Button>
               </motion.div>
             )}
           </AnimatePresence>
@@ -768,10 +804,20 @@ export default function ImmersivePage() {
         onWallpaperSelect={handleWallpaperSelect}
       />
 
+      <TimerTitle />
       <Journal />
+      <SettingsSheet />
       <div className="hidden">
         <AudioManager />
       </div>
     </>
+  )
+}
+
+export default function ImmersivePageRoute() {
+  return (
+    <RequireAuth>
+      <ImmersivePage />
+    </RequireAuth>
   )
 }
