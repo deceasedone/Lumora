@@ -4,7 +4,6 @@ import { useState, useEffect } from "react"
 import Link from "next/link"
 import { useAtom } from "jotai"
 import { openJournalAtom } from "@/context/data"
-import { createStore, set } from "idb-keyval"
 import { BookText, Save, BookOpen } from "lucide-react"
 
 // --- TIPTAP IMPORTS FOR RICH TEXT EDITING ---
@@ -24,21 +23,13 @@ import {
 } from "@/components/ui/sheet"
 
 import { createJournalEntry } from "@/utils/api";
-
-// --- Store and Type Definitions (Must match other journal files) ---
-const journalStore = createStore("lumora-journal", "entries")
-
-interface JournalEntry {
-  id: string
-  title: string
-  date: string
-  content: string // This will now store HTML from Tiptap
-}
+import { toast } from "sonner";
 
 export function Journal() {
   const [isOpen, setIsOpen] = useAtom(openJournalAtom)
   const [title, setTitle] = useState("")
   const [isSaving, setIsSaving] = useState(false)
+  const [hasContent, setHasContent] = useState(false)
 
   // --- TIPTAP EDITOR SETUP ---
   const editor = useEditor({
@@ -49,6 +40,7 @@ export function Journal() {
       }),
     ],
     immediatelyRender: false,
+    onUpdate: ({ editor: instance }) => setHasContent(instance.getText().trim().length > 0),
     // Basic editor styling to match the rest of the app
     editorProps: {
       attributes: {
@@ -65,18 +57,25 @@ export function Journal() {
     }
     setIsSaving(true)
     try {
-      await createJournalEntry(title || "Untitled Entry", editor.getHTML())
+      await createJournalEntry(title.trim() || "Untitled Entry", editor.getHTML())
       setTitle("")
+      setHasContent(false)
       editor.commands.clearContent(true)
       setIsOpen(false)
-    } catch (e) {}
-    setIsSaving(false)
+      toast.success("Entry saved")
+    } catch (error) {
+      console.error("Failed to save journal entry:", error)
+      toast.error("Couldn't save that entry. Your text is still here.")
+    } finally {
+      setIsSaving(false)
+    }
   }
   
   // Reset form state when the sheet is closed
   useEffect(() => {
     if (!isOpen) {
       setTitle("");
+      setHasContent(false);
       editor?.commands.clearContent(true);
     }
   }, [isOpen, editor]);
@@ -123,7 +122,7 @@ export function Journal() {
           </Link>
           <Button
             onClick={handleSave}
-            disabled={isSaving || (!title && !editor?.getText())}
+            disabled={isSaving || (!title.trim() && !hasContent)}
             className="w-full gap-2 sm:w-auto"
           >
             <Save className="h-4 w-4" />
