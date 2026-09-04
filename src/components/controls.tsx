@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { RefObject } from "react"
 import {
   AllVideosListAtom,
@@ -25,6 +25,8 @@ import {
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 
+import { saveSettings } from "@/hooks/use-settings-sync"
+
 import { AllVideoPanel } from "./overlay"
 import { Button } from "./ui/button"
 import { Slider } from "./ui/slider"
@@ -43,6 +45,23 @@ export function PlayerControls({
   const allVideosList = useAtomValue(AllVideosListAtom)
 
   const [isHoveringVolume, setIsHoveringVolume] = useState<boolean>(false)
+  const firstRun = useRef(true)
+
+  // Debounced so dragging the slider doesn't fire a request per pixel.
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false
+      return
+    }
+    const t = setTimeout(() => {
+      void saveSettings({
+        playerVolume: volume[0],
+        ...(currentlyPlayingMedia?.src ? { lastChannel: currentlyPlayingMedia.src } : {}),
+      })
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [volume, currentlyPlayingMedia?.src])
+
   const [previousVolume, setPreviousVolume] = useState<number>(volume[0])
   const isMuted = volume[0] === 0
 

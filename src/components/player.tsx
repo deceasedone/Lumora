@@ -75,16 +75,10 @@ export function Player({ hidden = false }: { hidden?: boolean }) {
               }}
               config={{
                 youtube: {
-                  // @ts-expect-error - The YouTube playerVars type is not fully compatible with the react-player types
-                  // This error is expected because the YouTube playerVars type is not fully compatible with the react-player types.
-                  // The react-player library does not provide a comprehensive type definition for YouTube playerVars.
-                  playerVars: {
-                    disablekb: 0,
-                    rel: 0,
-                    fs: 1,
-                    iv_load_policy: 3,
-                    host: 'https://www.youtube-nocookie.com',
-                  },
+                  disablekb: 0,
+                  rel: 0,
+                  fs: 1,
+                  iv_load_policy: 3,
                 },
               }}
             />
