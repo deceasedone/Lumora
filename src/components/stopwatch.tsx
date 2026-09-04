@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   allSessionSavedDataAtom,
+  currentSessionFocusMsAtom,
   isPomodoroBreakAtom,
   PomodoroDurationsAtom,
   timerAtom,
 } from "@/context/data"
 import { saveSessionDataIDB } from "@/utils/idb.util"
+import { todayKey } from "@/lib/date"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   ChevronDownIcon,
@@ -22,12 +24,18 @@ import {
 } from "lucide-react"
 
 import { formatTimeMain } from "@/lib/utils"
+import { notify, playChime } from "@/lib/alerts"
+import { notificationSettingsAtom } from "@/context/settings"
+import { createSession } from "@/utils/api"
+import { BREAK_ACTIVITIES, BREAK_QUOTES } from "@/data/lofi"
+import { toast } from "sonner"
 
 import { Button } from "./ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu"
 
@@ -61,11 +69,50 @@ const COUNTDOWN_OPTIONS = [
   { label: "60 minutes", value: 60 * 60 * 1000 },
 ]
 
+function CustomCountdown({ onStart }: { onStart: (ms: number) => void }) {
+  const [minutes, setMinutes] = useState("20")
+
+  const submit = () => {
+    const n = Number(minutes)
+    if (!Number.isFinite(n) || n < 1 || n > 480) return
+    onStart(Math.round(n) * 60 * 1000)
+  }
+
+  return (
+    <div
+      className="flex items-center gap-1 px-2 py-1.5"
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <input
+        type="number"
+        min={1}
+        max={480}
+        value={minutes}
+        onChange={(e) => setMinutes(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault()
+            submit()
+          }
+        }}
+        aria-label="Custom countdown minutes"
+        className="h-8 w-16 rounded-[calc(var(--radius)-3px)] border border-[var(--border)] bg-[var(--input)] px-2 text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      />
+      <span className="text-xs text-[var(--muted-foreground)]">min</span>
+      <Button size="sm" variant="outline" className="ml-auto h-8" onClick={submit}>
+        Start
+      </Button>
+    </div>
+  )
+}
+
 export function Stopwatch() {
   // Global states
   const setPomoBreak = useSetAtom(isPomodoroBreakAtom)
   const setSaveAllSession = useSetAtom(allSessionSavedDataAtom)
+  const setSessionFocus = useSetAtom(currentSessionFocusMsAtom)
   const pomodoroDuration = useAtomValue(PomodoroDurationsAtom)
+  const notifications = useAtomValue(notificationSettingsAtom)
 
   const POMO_FOCUS_DURATION = pomodoroDuration.focus
   const POMO_BREAK_DURATION = pomodoroDuration.break
@@ -95,6 +142,74 @@ export function Stopwatch() {
   // Refs
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
   const phaseTransitionRef = useRef<boolean>(false)
+
+  // Wall-clock anchors. Display is always derived from Date.now(), so background
+  // tab throttling can slow repaints but never lose time.
+  const clockRef = useRef<{
+    deadline: number | null
+    runStart: number | null
+    carried: number
+  }>({ deadline: null, runStart: null, carried: 0 })
+
+  const readClock = useCallback(
+    (currentMode: Mode): number => {
+      const c = clockRef.current
+      if (currentMode === "stopwatch") {
+        return c.carried + (c.runStart === null ? 0 : Date.now() - c.runStart)
+      }
+      if (c.deadline === null) return Math.max(0, c.carried)
+      return Math.max(0, c.deadline - Date.now())
+    },
+    []
+  )
+
+  const countdownTotalRef = useRef<number>(0)
+
+  const armCountdown = useCallback((durationMs: number) => {
+    countdownTotalRef.current = durationMs
+    clockRef.current = { deadline: Date.now() + durationMs, runStart: null, carried: 0 }
+  }, [])
+
+  const armStopwatch = useCallback(() => {
+    clockRef.current = { deadline: null, runStart: Date.now(), carried: 0 }
+  }, [])
+
+  const freezeClock = useCallback((currentMode: Mode) => {
+    const c = clockRef.current
+    if (currentMode === "stopwatch") {
+      c.carried += c.runStart === null ? 0 : Date.now() - c.runStart
+      c.runStart = null
+    } else {
+      c.carried = c.deadline === null ? c.carried : Math.max(0, c.deadline - Date.now())
+      c.deadline = null
+    }
+  }, [])
+
+  const resumeClock = useCallback((currentMode: Mode) => {
+    const c = clockRef.current
+    if (currentMode === "stopwatch") {
+      c.runStart = Date.now()
+    } else {
+      c.deadline = Date.now() + Math.max(0, c.carried)
+      c.carried = 0
+    }
+  }, [])
+
+  const resetClock = useCallback(() => {
+    clockRef.current = { deadline: null, runStart: null, carried: 0 }
+  }, [])
+
+  const getRandomItem = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]
+
+  // One place for every "your phase ended" signal: chime, OS notification, toast.
+  const announce = useCallback(
+    (title: string, body: string, kind: "focus" | "break") => {
+      if (notifications.sound) playChime(kind)
+      if (notifications.desktop) notify(title, body)
+      toast(title, { description: body, duration: 6000 })
+    },
+    [notifications.sound, notifications.desktop]
+  )
 
   // Functions
 
@@ -127,7 +242,7 @@ export function Stopwatch() {
     } catch {
       console.error("Error starting new session")
     }
-  }, [mode])
+  }, [mode, pomodoroDuration.focus])
 
   const endCurrentSession = useCallback(
     async (wasCompleted: boolean = false) => {
@@ -147,7 +262,7 @@ export function Stopwatch() {
         const sessionData: SessionData = {
           id: sessionId,
           mode,
-          date: new Date(now).toISOString().split("T")[0],
+          date: todayKey(),
           startTime: sessionStartTime,
           endTime: now,
           wasCompleted,
@@ -165,6 +280,21 @@ export function Stopwatch() {
 
         await saveSessionDataIDB(sessionData)
 
+        // Fire-and-forget: IndexedDB already holds it, and the POST is
+        // idempotent on the session id so a retry can't double-count.
+        void createSession({
+          id: sessionData.id,
+          mode: sessionData.mode,
+          date: sessionData.date,
+          startTime: sessionData.startTime,
+          endTime: sessionData.endTime,
+          actualFocusTime: Math.round(sessionData.actualFocusTime),
+          totalPauseTime: Math.round(sessionData.totalPauseTime ?? 0),
+          wasCompleted: sessionData.wasCompleted,
+          completedFocusSession: sessionData.completedFocusSession,
+          completedBreaks: sessionData.completedBreaks,
+        }).catch((error) => console.error("Session not synced to your account:", error))
+
         setSaveAllSession((prev) => {
           const filteredPrev = prev.filter((s) => s.id !== sessionId)
           return [...filteredPrev, sessionData]
@@ -172,6 +302,7 @@ export function Stopwatch() {
       } catch (error) {
         console.error("Error ending session:", error)
       } finally {
+        setSessionFocus(0)
         // Reset session state
         setSessionId(null)
         setSessionStartTime(null)
@@ -188,11 +319,8 @@ export function Stopwatch() {
       pauseStartTime,
       mode,
       pomodoroStats,
-      POMO_FOCUS_DURATION,
-      pomodoroPhase,
-      isTimerRunning,
-      time,
       setSaveAllSession,
+      setSessionFocus,
     ]
   )
 
@@ -201,6 +329,7 @@ export function Stopwatch() {
       if (sessionId) return
 
       await startNewSession()
+      armStopwatch()
       setIsTimerRunning(true)
       setMode("stopwatch")
       setTime(0)
@@ -208,7 +337,7 @@ export function Stopwatch() {
     } catch (error) {
       console.error("Error starting stopwatch:", error)
     }
-  }, [sessionId, startNewSession])
+  }, [sessionId, startNewSession, armStopwatch, setTime])
 
   const handleStop = useCallback(async () => {
     try {
@@ -218,6 +347,7 @@ export function Stopwatch() {
       if (sessionId) await endCurrentSession(false)
 
       const now = Date.now()
+      resetClock()
 
       if (mode === "stopwatch") {
         setTime(0)
@@ -237,7 +367,7 @@ export function Stopwatch() {
     } catch (error) {
       console.error("Error in handleStop:", error)
     }
-  }, [sessionId, mode, endCurrentSession, POMO_FOCUS_DURATION])
+  }, [sessionId, mode, endCurrentSession, POMO_FOCUS_DURATION, resetClock, setTime])
 
   const handleStartPause = useCallback(async () => {
     if (!isTimerRunning || !sessionId) return
@@ -246,33 +376,34 @@ export function Stopwatch() {
 
     try {
       if (isPaused) {
-        // Resuming from pause
         if (pauseStartTime) {
           const pauseDuration = now - pauseStartTime
           setTotalPauseTime((prev) => prev + pauseDuration)
         }
+        resumeClock(mode)
         setIsPaused(false)
         setPauseStartTime(null)
       } else {
-        // Starting pause
+        freezeClock(mode)
         setIsPaused(true)
         setPauseStartTime(now)
       }
     } catch (error) {
       console.error("Error in handleStartPause:", error)
     }
-  }, [isTimerRunning, sessionId, isPaused, pauseStartTime])
+  }, [isTimerRunning, sessionId, isPaused, pauseStartTime, mode, freezeClock, resumeClock])
 
   const startPomodoro = useCallback(async () => {
     if (sessionId && mode !== "pomodoro") await endCurrentSession(false)
 
     setMode("pomodoro")
     setPomodoroPhase("focus")
+    armCountdown(POMO_FOCUS_DURATION)
     setTime(POMO_FOCUS_DURATION)
 
     await startNewSession()
     setIsTimerRunning(true)
-  }, [sessionId, mode, endCurrentSession, POMO_FOCUS_DURATION, startNewSession])
+  }, [sessionId, mode, endCurrentSession, POMO_FOCUS_DURATION, startNewSession, armCountdown, setTime])
 
   const startCountdown = useCallback(
     async (duration: number) => {
@@ -280,6 +411,7 @@ export function Stopwatch() {
         if (sessionId && mode !== "countdown") await endCurrentSession(false)
 
         setMode("countdown")
+        armCountdown(duration)
         setTime(duration)
 
         await startNewSession()
@@ -288,16 +420,17 @@ export function Stopwatch() {
         console.error("Error starting countdown:", error)
       }
     },
-    [sessionId, mode, endCurrentSession, startNewSession]
+    [sessionId, mode, endCurrentSession, startNewSession, armCountdown, setTime]
   )
 
   // NEW: Skip Phase Function
   const handleSkipPhase = useCallback(() => {
     if (mode !== "pomodoro" || !isTimerRunning || isTransitioning) return
 
-    // Force phase transition by setting time to 0
+    clockRef.current.deadline = Date.now()
+    clockRef.current.carried = 0
     setTime(0)
-  }, [mode, isTimerRunning, isTransitioning])
+  }, [mode, isTimerRunning, isTransitioning, setTime])
 
   const handlePomodoroPhaseEnd = useCallback(async () => {
     if (isTransitioning || phaseTransitionRef.current) return
@@ -307,15 +440,25 @@ export function Stopwatch() {
 
     try {
       if (pomodoroPhase === "focus") {
-        // Increment completed focus sessions
+        const completed = pomodoroStats.completedFocusSession + 1
         setPomodoroStats((prev) => ({
           ...prev,
-          completedFocusSession: prev.completedFocusSession + 1,
+          completedFocusSession: completed,
         }))
+
+        const isLongBreak = completed % pomodoroDuration.cyclesUntilLongBreak === 0
+        const breakMs = isLongBreak ? pomodoroDuration.longBreak : POMO_BREAK_DURATION
+
+        announce(
+          isLongBreak ? "Long break" : "Break time",
+          `${Math.round(POMO_FOCUS_DURATION / 60000)} min of focus done. ${getRandomItem(BREAK_ACTIVITIES)}.`,
+          "break"
+        )
 
         setPomoBreak(true)
         setPomodoroPhase("break")
-        setTime(POMO_BREAK_DURATION)
+        armCountdown(breakMs)
+        setTime(breakMs)
       } else if (pomodoroPhase === "break") {
         // Increment completed breaks
         setPomodoroStats((prev) => ({
@@ -323,8 +466,10 @@ export function Stopwatch() {
           completedBreaks: prev.completedBreaks + 1,
         }))
 
+        announce("Back to focus", getRandomItem(BREAK_QUOTES), "focus")
         setPomoBreak(false)
         setPomodoroPhase("focus")
+        armCountdown(POMO_FOCUS_DURATION)
         setTime(POMO_FOCUS_DURATION)
       }
 
@@ -344,36 +489,44 @@ export function Stopwatch() {
     POMO_BREAK_DURATION,
     POMO_FOCUS_DURATION,
     setPomoBreak,
+    armCountdown,
+    setTime,
+    announce,
+    pomodoroStats.completedFocusSession,
+    pomodoroDuration.cyclesUntilLongBreak,
+    pomodoroDuration.longBreak,
   ])
 
   const handleCountdownEnd = useCallback(async () => {
     try {
+      announce("Time's up", "Your countdown finished.", "focus")
       setIsTimerRunning(false)
+      resetClock()
       if (sessionId) await endCurrentSession(true)
       setTime(0)
     } catch (error) {
       console.error("Error ending countdown:", error)
     }
-  }, [sessionId, endCurrentSession])
+  }, [sessionId, endCurrentSession, resetClock, setTime, announce])
 
   const formatTime = useCallback(formatTimeMain, [])
 
   const getTimerTransitionStatus = useCallback(() => {
     if (isTransitioning) return "Transitioning..."
     if (mode === "stopwatch")
-      return isTimerRunning
-        ? "Stopwatch Running"
+      return !isTimerRunning
+        ? "Stopwatch Stopped"
         : isPaused
           ? "Stopwatch Paused"
-          : "Stopwatch Stopped"
+          : "Stopwatch Running"
     if (mode === "countdown")
-      return isTimerRunning ? "Countdown Active" : "Countdown stopped"
+      return !isTimerRunning ? "Countdown Stopped" : isPaused ? "Countdown Paused" : "Countdown Active"
     const pomoPhase = pomodoroPhase === "focus" ? "Focus" : "Break"
-    const stateText = isTimerRunning ? "Active" : "Paused"
+    const stateText = !isTimerRunning ? "Stopped" : isPaused ? "Paused" : "Active"
     return `Pomodoro ${pomoPhase} ${stateText}`
-  }, [mode, isTimerRunning, pomodoroPhase, isTransitioning])
+  }, [mode, isTimerRunning, isPaused, pomodoroPhase, isTransitioning])
 
-  // Timer Effect
+  // Timer Effect — repaints from the wall clock; never accumulates ticks.
   useEffect(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current)
@@ -382,36 +535,35 @@ export function Stopwatch() {
 
     if (!isTimerRunning || isTransitioning || isPaused) return
 
-    intervalRef.current = setInterval(() => {
-      setTime((prevTime) => {
-        try {
-          if (mode === "countdown" || mode === "pomodoro") {
-            const newTime = prevTime - 1000
-            if (newTime <= 0) {
-              if (mode === "pomodoro") {
-                setTimeout(() => {
-                  handlePomodoroPhaseEnd()
-                }, 250)
-                return 0
-              } else if (mode === "countdown") {
-                setTimeout(() => {
-                  handleCountdownEnd()
-                }, 250)
-                return 0
-              }
-            }
-            return newTime
-          } else {
-            return prevTime + 1000
-          }
-        } catch (error) {
-          console.error("Timer error:", error)
-          return prevTime
-        }
-      })
-    }, 1000)
+    let ended = false
+
+    const tick = () => {
+      const value = readClock(mode)
+      setTime(value)
+      if (mode === "stopwatch") {
+        setSessionFocus(value)
+      } else if (!(mode === "pomodoro" && pomodoroPhase === "break")) {
+        const total = mode === "pomodoro" ? POMO_FOCUS_DURATION : countdownTotalRef.current
+        setSessionFocus(Math.max(0, total - value))
+      }
+
+      if (value > 0 || ended || mode === "stopwatch") return
+      ended = true
+      if (mode === "pomodoro") handlePomodoroPhaseEnd()
+      else handleCountdownEnd()
+    }
+
+    tick()
+    intervalRef.current = setInterval(tick, 250)
+
+    // Throttled background tabs stop firing the interval; resync on return.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick()
+    }
+    document.addEventListener("visibilitychange", onVisible)
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisible)
       if (intervalRef.current) {
         clearInterval(intervalRef.current)
         intervalRef.current = null
@@ -422,6 +574,11 @@ export function Stopwatch() {
     isTimerRunning,
     isPaused,
     isTransitioning,
+    readClock,
+    setTime,
+    setSessionFocus,
+    pomodoroPhase,
+    POMO_FOCUS_DURATION,
     handlePomodoroPhaseEnd,
     handleCountdownEnd,
   ])
@@ -432,7 +589,12 @@ export function Stopwatch() {
         {/* Desktop Layout */}
         <div className="hidden lg:flex lg:w-full lg:items-center lg:justify-between lg:gap-4 lg:px-2">
           <div className="min-w-0 flex-1">
-            <div className="truncate font-mono text-2xl font-bold xl:text-3xl">
+            <div
+              className="truncate font-mono text-2xl font-bold xl:text-3xl"
+              role="timer"
+              aria-live="off"
+              aria-label={`${getTimerTransitionStatus()}, ${formatTime(time)} remaining`}
+            >
               {formatTime(time)}
             </div>
           </div>
@@ -529,6 +691,8 @@ export function Stopwatch() {
                       {option.label}
                     </DropdownMenuItem>
                   ))}
+                  <DropdownMenuSeparator />
+                  <CustomCountdown onStart={startCountdown} />
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -651,6 +815,8 @@ export function Stopwatch() {
                         {option.label}
                       </DropdownMenuItem>
                     ))}
+                    <DropdownMenuSeparator />
+                    <CustomCountdown onStart={startCountdown} />
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
