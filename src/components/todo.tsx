@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { allTodosAtom, todoInfoAtom, TodosInfo } from "@/context/data"
-// Import the correct Todo type from your API file
-import { getTodos, createTodo, updateTodo, deleteTodo, Todo as ApiTodo } from "@/utils/api"; 
+import { useEffect, useMemo, useState } from "react"
+import { todoInfoAtom, TodosInfo } from "@/context/data"
+import { useTodos } from "@/hooks/use-todos"
+import { todayKey } from "@/lib/date"
 import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { useSetAtom } from "jotai"
@@ -13,6 +13,8 @@ import { useForm } from "react-hook-form"
 import * as z from "zod"
 
 import { cn } from "@/lib/utils"
+import { PriorityFlag, TagChips } from "@/components/todo-meta"
+import type { Todo as ApiTodo } from "@/utils/api"
 
 import { Button } from "./ui/button"
 import { Checkbox } from "./ui/checkbox"
@@ -40,54 +42,22 @@ interface TodoInputProps {
   onSearchChange: (query: string) => void
 }
 
-const formatDateToUTC_YYYYMMDD = (d: Date): string => {
-  const year = d.getUTCFullYear();
-  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-
 export function Todo() {
   const setTodoStat = useSetAtom(todoInfoAtom)
-  const setAllTodos = useSetAtom(allTodosAtom)
-  const [todos, setTodos] = useState<ApiTodo[]>([])
+  const { todos: allTodos, loading, addTodo, patchTodo, removeTodo } = useTodos()
   const [searchQuery, setSearchQuery] = useState<string>("")
-  const [loading, setLoading] = useState(false)
+
+  const today = todayKey()
+  const todos = useMemo(
+    () => allTodos.filter((t) => t.date === today).sort((a, b) => a.position - b.position),
+    [allTodos, today]
+  )
 
   useEffect(() => {
-    (async () => {
-      setLoading(true)
-      try {
-        const backendTodos = await getTodos();
-        setAllTodos(backendTodos);
-
-        // Use the UTC formatter to get today's date string.
-        // This correctly handles the case where local "today" is different from UTC "today".
-        const todayString = formatDateToUTC_YYYYMMDD(new Date());
-        const todaysTodos = backendTodos.filter(t => t.date === todayString);
-        
-        setTodos(todaysTodos);
-
-      } catch (error) {
-        console.error("Dashboard: Failed to fetch todos", error);
-        setTodos([])
-      }
-      setLoading(false)
-    })()
-  }, [])
-
-  useEffect(() => {
-    if (!Array.isArray(todos)) return;
-
-    const completedTodo = todos.filter((todo) => todo.completed).length
-    const totalTodos = todos.length
-
     const updatedTodoStat: TodosInfo = {
-      completed: completedTodo,
-      total: totalTodos,
+      completed: todos.filter((todo) => todo.completed).length,
+      total: todos.length,
     }
-
     setTodoStat(updatedTodoStat)
   }, [todos, setTodoStat])
 
@@ -96,37 +66,15 @@ export function Todo() {
   )
 
   const handleTodoAdded = async (task: string) => {
-    try {
-      // Use the UTC formatter when creating a todo from the dashboard.
-      const todayString = formatDateToUTC_YYYYMMDD(new Date());
-      const newTodo = await createTodo(task, todayString);
-      setTodos((prev) => [newTodo, ...prev])
-    } catch (error) {
-      console.error("Dashboard: Failed to add todo", error);
-    }
+    await addTodo({ task, date: today })
   }
+
   const handleTodoToggle = async (id: string, isCompleted: boolean) => {
-    try {
-      const todoToUpdate = todos.find((t) => t.id === id);
-      if (!todoToUpdate) return;
-      
-      // We only need to send the 'completed' field, but sending task is fine
-      const updatedTodo = await updateTodo(id, { task: todoToUpdate.task, completed: isCompleted });
-      
-      // Replace the old todo with the updated one from the API
-      setTodos((prev) => prev.map((t) => (t.id === id ? updatedTodo : t)));
-    } catch (error) {
-      console.error("Dashboard: Failed to toggle todo", error);
-    }
+    await patchTodo(id, { completed: isCompleted })
   }
 
   const handleTodoDelete = async (id: string) => {
-    try {
-      await deleteTodo(id)
-      setTodos((prev) => prev.filter((todo) => todo.id !== id))
-    } catch (error) {
-      console.error("Dashboard: Failed to delete todo", error);
-    }
+    await removeTodo(id)
   }
 
   return (
@@ -189,9 +137,7 @@ export function Todo() {
                     {filteredTodos.map((todo, index) => (
                       <TodoItem
                         key={todo.id}
-                        id={todo.id}
-                        isDone={todo.completed} // Pass 'completed' as 'isDone'
-                        title={todo.task}       // Pass 'task' as 'title'
+                        todo={todo}
                         onToggle={handleTodoToggle}
                         onDelete={handleTodoDelete}
                         index={index}
@@ -225,8 +171,8 @@ function TodoInput({ onTodoAdded, searchQuery, onSearchChange }: TodoInputProps)
     try {
       await onTodoAdded(values.task) // Pass 'values.task'
       form.reset()
-    } catch (error) {
-      // handle error
+    } catch {
+      // Surfaced by the caller as a toast.
     } finally {
       setIsSubmitting(false)
     }
@@ -293,15 +239,14 @@ function TodoInput({ onTodoAdded, searchQuery, onSearchChange }: TodoInputProps)
 }
 
 interface TodoItemProps {
-  id: string
-  isDone: boolean
-  title: string
+  todo: ApiTodo
   index: number
   onToggle: (id: string, checked: boolean) => Promise<void>
   onDelete: (id: string) => Promise<void>
 }
 
-export function TodoItem({ id, isDone, title, index, onToggle, onDelete }: TodoItemProps) {
+export function TodoItem({ todo, index, onToggle, onDelete }: TodoItemProps) {
+  const { id, completed: isDone, task: title } = todo
   const [isChecked, setIsChecked] = useState(isDone)
   const [isUpdating, setIsUpdating] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -312,7 +257,7 @@ export function TodoItem({ id, isDone, title, index, onToggle, onDelete }: TodoI
     setIsChecked(checked)
     try {
       await onToggle(id, checked)
-    } catch (error) {
+    } catch {
       setIsChecked(!checked)
     } finally {
       setIsUpdating(false)
@@ -323,7 +268,7 @@ export function TodoItem({ id, isDone, title, index, onToggle, onDelete }: TodoI
     setIsDeleting(true)
     try {
       await onDelete(id)
-    } catch (error) {
+    } catch {
       setIsDeleting(false)
     }
   }
@@ -380,18 +325,28 @@ export function TodoItem({ id, isDone, title, index, onToggle, onDelete }: TodoI
           )}
         />
       </motion.div>
-      <motion.span
+      <motion.div
         animate={isChecked ? { x: 10 } : { x: 0 }}
         transition={{ duration: 0.3 }}
-        className={cn(
-          "flex-1 text-sm leading-relaxed transition-all duration-200",
-          isChecked
-            ? "text-[var(--muted-foreground)] line-through opacity-60"
-            : "text-[var(--foreground)]"
-        )}
+        className="flex min-w-0 flex-1 flex-col gap-1"
       >
-        {title}
-      </motion.span>
+        <span
+          className={cn(
+            "text-sm leading-relaxed transition-all duration-200",
+            isChecked
+              ? "text-[var(--muted-foreground)] line-through opacity-60"
+              : "text-[var(--foreground)]"
+          )}
+        >
+          {title}
+        </span>
+        {(todo.priority > 0 || todo.tags.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <PriorityFlag value={todo.priority} />
+            <TagChips tags={todo.tags} />
+          </div>
+        )}
+      </motion.div>
       <motion.div
         initial={{ opacity: 0, scale: 0.8 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -403,7 +358,7 @@ export function TodoItem({ id, isDone, title, index, onToggle, onDelete }: TodoI
           size="icon"
           className={cn(
             "h-7 w-7 p-0 opacity-0 transition-all duration-200 ease-in-out",
-            "group-hover:opacity-100",
+            "group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
             "text-[var(--muted-foreground)] hover:text-[var(--destructive)]",
             "hover:border-[var(--border)] hover:bg-[var(--card)]",
             "border border-transparent"
