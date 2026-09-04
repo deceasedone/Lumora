@@ -5,6 +5,7 @@ import { JotaiInitializer } from "@/context/initializer"
 import { Provider as JotaiProvider } from "jotai"
 import { ReactLenis } from "lenis/react"
 import { ThemeProvider } from "@/components/theme-provider"
+import { ThemeScheme } from "@/components/theme-scheme"
 import { ShimejiProvider } from "@/components/shimeji/ShimejiSpec"
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -12,6 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <JotaiProvider>
       <ThemeProvider attribute="data-theme" defaultTheme="dark">
         <ReactLenis root />
+        <ThemeScheme />
         <JotaiInitializer />
         <ShimejiProvider
           specsUrl="/specs/shimeji-specs.json"

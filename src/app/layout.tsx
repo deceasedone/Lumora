@@ -1,10 +1,17 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
-import { Toaster } from "sonner" // <-- Import Toaster
 
 import "./globals.css"
 
 import { Providers } from "./providers"
+import { siteUrl } from "@/lib/site"
+import { ThemedToaster } from "@/components/themed-toaster"
+import { Analytics } from "@vercel/analytics/react"
+
+const DARK_THEMES = ["dark","dracula","nord","cyberpunk","neon","matrix","monokai","espresso","forest","noctis","vscode","brutalism","starship-hud","art-deco","twilight-indigo","blueprint","canyon-glow","pixel-arcade","aurora-dusk"]
+
+// Stamps data-scheme before paint so color-scheme and dark: variants never flash.
+const schemeScript = `(function(){try{var t=localStorage.getItem("theme")||"dark";document.documentElement.dataset.scheme=${JSON.stringify(DARK_THEMES)}.indexOf(t)>-1?"dark":"light"}catch(e){}})()`
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,10 +23,48 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 })
 
+const description =
+  "Lofi streams, focus timers, todos and a journal in one calm workspace. Pick from 40 themes, mix ambient sounds, and focus alongside friends."
+
 export const metadata: Metadata = {
-  title: "Lumora",
-  description:
-    "Lumora: Your all-in-one local productivity app. Stream lofi, manage tasks, and master focus with Pomodoro & custom timers. Enhance concentration & organization.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Lumora — Focus, Music & Journal",
+    template: "%s · Lumora",
+  },
+  description,
+  applicationName: "Lumora",
+  keywords: ["lofi", "pomodoro", "focus timer", "journal", "todo", "ambient sounds", "study"],
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+      { url: "/favicon-16x16.png", type: "image/png", sizes: "16x16" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Lumora",
+    title: "Lumora — Focus, Music & Journal",
+    description,
+    url: siteUrl,
+    images: [{ url: "/dashboardpic.png", width: 1200, height: 630, alt: "The Lumora dashboard" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Lumora — Focus, Music & Journal",
+    description,
+    images: ["/dashboardpic.png"],
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f8f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1211" },
+  ],
+  viewportFit: "cover",
 }
 
 export default function RootLayout({
@@ -29,13 +74,17 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: schemeScript }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased transition-colors duration-500`}
       >
         <Providers>
           {children}
-          <Toaster theme="light" /> {/* <-- Add Toaster here */}
+          <ThemedToaster />
         </Providers>
+        <Analytics />
         
       </body>
     </html>

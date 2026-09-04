@@ -1,157 +1,41 @@
-/* ... all your existing theme styles ... */
+/* Component theming. Everything below targets markup that actually exists —
+   react-day-picker v9 class names, and the player wrapper. */
 
-/* React Day Picker Theming */
-.rdp {
-  --rdp-cell-size: 40px;
+.rdp-root {
   --rdp-accent-color: var(--primary);
-  --rdp-background-color: var(--accent);
-  --rdp-accent-color-dark: var(--primary);
-  --rdp-background-color-dark: var(--accent);
+  --rdp-accent-background-color: var(--accent);
   --rdp-outline: 2px solid var(--ring);
-  --rdp-outline-selected: 3px solid var(--primary);
+  --rdp-outline-selected: 2px solid var(--primary);
+  --rdp-today-color: var(--primary);
   margin: 1em auto;
 }
-.rdp-day_selected, .rdp-day_selected:focus-visible, .rdp-day_selected:hover {
-  background-color: var(--primary) !important;
-  color: var(--primary-foreground) !important;
-  font-weight: bold;
-}
-.rdp-day_today {
-  font-weight: bold;
-  color: var(--primary);
-}
-.rdp-day_event {
+
+.rdp-day_event .rdp-day_button {
   position: relative;
 }
-/* Dot for events */
-.rdp-day_event::after {
-  content: '';
+
+.rdp-day_event .rdp-day_button::after {
+  content: "";
   position: absolute;
-  bottom: 4px;
+  bottom: 3px;
   left: 50%;
   transform: translateX(-50%);
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background-color: var(--accent-foreground);
-  opacity: 0.5;
+  background-color: var(--primary);
+  opacity: 0.85;
 }
-.rdp-day_selected.rdp-day_event::after {
+
+.rdp-selected .rdp-day_button::after {
   background-color: var(--primary-foreground);
   opacity: 1;
 }
-/* Video Player Theming */
+
 .react-player {
-  background: var(--video-player-bg) !important;
+  background: var(--video-player-bg);
   border-radius: var(--radius);
   overflow: hidden;
-}
-
-.video-controls {
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--card-foreground);
-}
-
-/* Timer Component Theming */
-.timer-container {
-  background: var(--timer-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--foreground);
-}
-
-.timer-display {
-  color: var(--primary);
-  font-weight: 700;
-}
-
-.timer-controls button {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border: none;
-  border-radius: calc(var(--radius) - 2px);
-}
-
-.timer-controls button:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-/* Pomodoro Timer Specific */
-.pomodoro-work {
-  background: var(--pomodoro-work);
-  color: var(--primary-foreground);
-}
-
-.pomodoro-break {
-  background: var(--pomodoro-break);
-  color: var(--primary-foreground);
-}
-
-.todo-item {
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--card-foreground);
-  border-radius: var(--radius);
-}
-
-.todo-item:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.todo-completed {
-  background: var(--todo-completed);
-  color: var(--primary-foreground);
-  opacity: 0.8;
-}
-
-.todo-checkbox:checked {
-  background: var(--todo-completed);
-  border-color: var(--todo-completed);
-}
-
-/* Stats/Focus Session Theming */
-.focus-stats {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--card-foreground);
-}
-
-.focus-session-active {
-  background: var(--focus-session-active);
-  color: var(--primary-foreground);
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.8;
-  }
-}
-
-.stats-chart {
-  background: var(--card);
-}
-
-/* Responsive Theme Switching */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --background: oklch(0.09 0.005 285.882);
-    --foreground: oklch(0.898 0.004 106.423);
-    --card: oklch(0.09 0.005 285.882);
-    --card-foreground: oklch(0.898 0.004 106.423);
-    --primary: oklch(0.898 0.004 106.423);
-    --primary-foreground: oklch(0.216 0.006 56.043);
-    --video-player-bg: oklch(0.12 0.005 285.882);
-    --timer-bg: oklch(0.15 0.005 285.882);
-  }
 }
 
 /* ===== BASE LIGHT THEME ===== */
@@ -1744,7 +1628,7 @@
   --secondary-foreground: #351e29ff;
   --accent: #a13d63ff;             /* Quinacridone Magenta */
   --accent-foreground: #f0f3f5ff;
-  --card: #eef7faffa;
+  --card: #eef7faff;
   --card-foreground: #351e29ff;
   --muted: #f7a278ff;
   --muted-foreground: #351e29ff;
