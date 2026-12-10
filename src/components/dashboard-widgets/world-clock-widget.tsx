@@ -5,10 +5,12 @@ import { Plus, X, Search } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { TIMEZONE_CITIES, getLocalTimezoneCity, type CityTimezone } from "@/data/timezones"
-import { getSetting, setSetting } from "@/utils/idb.util"
+import { useAtom } from "jotai"
+
+import { worldClockAtom } from "@/context/settings"
+import { saveSettings } from "@/hooks/use-settings-sync"
 import { ScrollArea } from "@/components/ui/scroll-area"
 
-const SETTING_KEY = "worldClockLocations"
 const MAX_VISIBLE = 6
 
 function getLocalDateKey(date: Date, timezone: string) {
@@ -55,23 +57,16 @@ function isValidStoredLocations(data: unknown): data is CityTimezone[] {
 }
 
 export function WorldClockWidget() {
-  const [locations, setLocations] = useState<CityTimezone[] | null>(null)
+  const [saved, setSaved] = useAtom(worldClockAtom)
   const [now, setNow] = useState<Date | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [search, setSearch] = useState("")
 
-  useEffect(() => {
-    ;(async () => {
-      const stored = await getSetting<CityTimezone[]>(SETTING_KEY)
-      if (isValidStoredLocations(stored) && stored.length > 0) {
-        setLocations(stored)
-      } else {
-        const local = getLocalTimezoneCity()
-        setLocations([local])
-        setSetting(SETTING_KEY, [local])
-      }
-    })()
-  }, [])
+  // null = settings still loading; an empty list means "just this device's city".
+  const locations = useMemo<CityTimezone[] | null>(() => {
+    if (saved === null) return null
+    return isValidStoredLocations(saved) && saved.length > 0 ? saved : [getLocalTimezoneCity()]
+  }, [saved])
 
   useEffect(() => {
     setNow(new Date())
@@ -80,8 +75,8 @@ export function WorldClockWidget() {
   }, [])
 
   const persist = (next: CityTimezone[]) => {
-    setLocations(next)
-    setSetting(SETTING_KEY, next)
+    setSaved(next)
+    void saveSettings({ worldClockLocations: next })
   }
 
   const addLocation = (city: CityTimezone) => {

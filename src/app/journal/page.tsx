@@ -7,17 +7,17 @@ import { useEditor, EditorContent } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import Placeholder from "@tiptap/extension-placeholder"
 
-import { getJournalEntries, createJournalEntry, updateJournalEntry, deleteJournalEntry } from "@/utils/api";
+import { getJournalEntries, createJournalEntry, updateJournalEntry, deleteJournalEntry } from "@/utils/store";
 import DOMPurify from "dompurify"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { LumoraLogo } from "@/components/lumora"
-import { RequireAuth } from "@/components/require-auth"
+import { AllowGuest } from "@/components/require-auth"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { JournalToolbar } from "@/components/journal-toolbar"
 import { Input } from "@/components/ui/input"
-import "@/styles/themes.css"
+import { Skeleton } from "@/components/ui/skeleton"
 
 // --------------------------------------------------
 // IndexedDB and Type Definitions
@@ -357,6 +357,7 @@ function SaveIndicator({ state }: { state: "idle" | "saving" | "saved" | "error"
 // ------------------------------------------------------------------
 function JournalPage() {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedEntry = entries.find(e => e.id === selectedId);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -401,6 +402,9 @@ function JournalPage() {
       } catch (error) {
         console.error("Failed to load journal entries:", error);
         setEntries([]);
+        toast.error("Couldn't load your journal. Reload the page to try again.");
+      } finally {
+        setEntriesLoaded(true);
       }
     }
     load();
@@ -593,7 +597,17 @@ function JournalPage() {
               aria-label="Search journal entries"
             />
           </div>
-          {entries.length === 0 && (<div className="p-4 text-center text-sm text-[var(--muted-foreground)]">No entries yet. Create one!</div>)}
+          {!entriesLoaded && (
+            <div className="space-y-2 p-1" aria-label="Loading entries">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="space-y-2 rounded-lg p-3">
+                  <Skeleton className="h-4 w-3/5" />
+                  <Skeleton className="h-3 w-2/5" />
+                </div>
+              ))}
+            </div>
+          )}
+          {entriesLoaded && entries.length === 0 && (<div className="p-4 text-center text-sm text-[var(--muted-foreground)]">No entries yet. Press New to write your first one.</div>)}
           {entries.length > 0 && visibleEntries.length === 0 && (<div className="p-4 text-center text-sm text-[var(--muted-foreground)]">Nothing matches &ldquo;{query}&rdquo;.</div>)}
           {visibleEntries.map(entry => {
             const plainText = stripHtml(entry.content)
@@ -669,8 +683,8 @@ function JournalPage() {
 
 export default function JournalPageRoute() {
   return (
-    <RequireAuth>
+    <AllowGuest>
       <JournalPage />
-    </RequireAuth>
+    </AllowGuest>
   )
 }

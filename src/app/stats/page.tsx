@@ -14,13 +14,14 @@ import {
 } from "recharts"
 
 import { LumoraLogo } from "@/components/lumora"
-import { RequireAuth } from "@/components/require-auth"
+import { AllowGuest } from "@/components/require-auth"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { formatDuration } from "@/lib/utils"
 import { todayKey } from "@/lib/date"
-import { getSessionSummary, type DailySummaryRow } from "@/utils/api"
+import type { DailySummaryRow } from "@/utils/api"
+import { getSessionSummary } from "@/utils/store"
 
-import "@/styles/themes.css"
 
 const RANGES = [
   { label: "7 days", days: 7 },
@@ -192,8 +193,10 @@ function StatsPage() {
             <section className="flex flex-col rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] p-4">
               <h2 className="mb-4 text-sm font-semibold">Focus hours per day</h2>
               {loading ? (
-                <div className="flex h-[300px] items-center justify-center text-sm text-[var(--muted-foreground)] sm:h-[360px]">
-                  Loading your history…
+                <div className="flex h-[300px] items-end gap-1.5 px-2 pb-6 sm:h-[360px]" aria-label="Loading your history">
+                  {[38, 62, 25, 80, 45, 70, 30, 55, 90, 40, 65, 20, 50, 75].map((h, i) => (
+                    <Skeleton key={i} className="flex-1 rounded-sm" style={{ height: `${h}%` }} />
+                  ))}
                 </div>
               ) : stats.total === 0 ? (
                 <div className="flex h-[300px] flex-col items-center justify-center gap-2 text-center sm:h-[360px]">
@@ -254,8 +257,8 @@ function StatsPage() {
 
 export default function StatsPageRoute() {
   return (
-    <RequireAuth>
+    <AllowGuest>
       <StatsPage />
-    </RequireAuth>
+    </AllowGuest>
   )
 }

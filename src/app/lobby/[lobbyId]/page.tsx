@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, useParams, useRouter } from 'next/navigation';
 import { LiveKitRoom, RoomAudioRenderer } from '@livekit/components-react';
 import '@livekit/components-styles';
-import '@/styles/themes.css';
 
 import { getAccessToken } from '@/utils/session';
 import { RequireAuth } from '@/components/require-auth';

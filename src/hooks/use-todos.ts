@@ -4,19 +4,18 @@ import { useCallback, useEffect } from "react"
 import { useAtom } from "jotai"
 import { toast } from "sonner"
 
-import { allTodosAtom, todosLoadedAtom, todosLoadingAtom } from "@/context/data"
+import { allTodosAtom, todosLoadedForAtom, todosLoadingAtom } from "@/context/data"
 import { normalizeDateKey } from "@/lib/date"
 import { useAuthStatus } from "@/components/require-auth"
+import type { Todo, TodoDraft, TodoPatch } from "@/utils/api"
+import { getCurrentUser } from "@/utils/session"
 import {
   createTodo as apiCreate,
   deleteTodo as apiDelete,
   getTodos as apiGetAll,
   reorderTodos as apiReorder,
   updateTodo as apiUpdate,
-  type Todo,
-  type TodoDraft,
-  type TodoPatch,
-} from "@/utils/api"
+} from "@/utils/store"
 
 const normalize = (t: Todo): Todo => ({
   ...t,
@@ -25,29 +24,47 @@ const normalize = (t: Todo): Todo => ({
   priority: t.priority ?? 0,
 })
 
+const UNDO_MS = 5000
+const pendingDeletes = new Map<string, { timer: number; commit: () => Promise<void> }>()
+
+// Leaving the page ends the undo window; finish the deletes now.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    for (const { timer, commit } of pendingDeletes.values()) {
+      window.clearTimeout(timer)
+      void commit()
+    }
+  })
+}
+
 // Single source of truth for todos across the dashboard widget and /todo.
 export function useTodos() {
   const [todos, setTodos] = useAtom(allTodosAtom)
-  const [loaded, setLoaded] = useAtom(todosLoadedAtom)
+  const [loadedFor, setLoadedFor] = useAtom(todosLoadedForAtom)
   const [loading, setLoading] = useAtom(todosLoadingAtom)
   const authStatus = useAuthStatus()
+  const owner =
+    authStatus === "authed" ? getCurrentUser()?.id ?? "account" : authStatus === "anon" ? "guest" : null
+  const loaded = loadedFor !== null
 
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
       setTodos((await apiGetAll()).map(normalize))
-      setLoaded(true)
+      setLoadedFor(owner)
     } catch (error) {
       console.error("Failed to fetch todos", error)
       if (!loaded) toast.error("Couldn't load your tasks.")
     } finally {
       setLoading(false)
     }
-  }, [setTodos, setLoaded, setLoading, loaded])
+  }, [setTodos, setLoadedFor, setLoading, loaded, owner])
 
+  // Also reloads when a guest signs in, so their account's tasks replace the
+  // browser-only list without a page reload.
   useEffect(() => {
-    if (!loaded && authStatus === "authed") void refresh()
-  }, [loaded, authStatus, refresh])
+    if (owner && loadedFor !== owner) void refresh()
+  }, [owner, loadedFor, refresh])
 
   const addTodo = useCallback(
     async (draft: TodoDraft) => {
@@ -100,23 +117,46 @@ export function useTodos() {
     [setTodos]
   )
 
+  // Deleting waits out a short undo window before it reaches storage.
   const removeTodo = useCallback(
     async (id: string) => {
-      let previous: Todo[] = []
-      setTodos((prev) => {
-        previous = prev
-        return prev.filter((t) => t.id !== id)
-      })
-      try {
-        await apiDelete(id)
-        toast.success("Task deleted")
-      } catch (error) {
-        console.error("Failed to delete todo", error)
-        setTodos(previous)
-        toast.error("Couldn't delete that task.")
+      const index = todos.findIndex((t) => t.id === id)
+      const removed = todos[index]
+      if (!removed) return
+      setTodos((prev) => prev.filter((t) => t.id !== id))
+
+      const restore = () =>
+        setTodos((prev) =>
+          prev.some((t) => t.id === id) ? prev : [...prev.slice(0, index), removed, ...prev.slice(index)]
+        )
+
+      const commit = async () => {
+        pendingDeletes.delete(id)
+        try {
+          await apiDelete(id)
+        } catch (error) {
+          console.error("Failed to delete todo", error)
+          restore()
+          toast.error("Couldn't delete that task.")
+        }
       }
+
+      const timer = window.setTimeout(() => void commit(), UNDO_MS)
+      pendingDeletes.set(id, { timer, commit })
+
+      toast("Task deleted", {
+        duration: UNDO_MS,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            window.clearTimeout(timer)
+            pendingDeletes.delete(id)
+            restore()
+          },
+        },
+      })
     },
-    [setTodos]
+    [todos, setTodos]
   )
 
   // Applies a new manual order to one day, optimistically then on the server.
@@ -129,7 +169,7 @@ export function useTodos() {
         return prev.map((t) => (positions.has(t.id) ? { ...t, position: positions.get(t.id)! } : t))
       })
       try {
-        await apiReorder(orderedIds.map((id, i) => ({ id: Number(id), position: i })))
+        await apiReorder(orderedIds)
       } catch (error) {
         console.error("Failed to reorder todos", error)
         setTodos(previous)

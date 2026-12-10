@@ -21,10 +21,10 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { LumoraLogo } from "@/components/lumora"
-import { RequireAuth } from "@/components/require-auth"
+import { AllowGuest } from "@/components/require-auth"
 import { PriorityFlag, PriorityPicker, TagChips, TagInput } from "@/components/todo-meta"
-import "@/styles/themes.css"
-import { getRolloverCount, rolloverTodos, type Priority, type Todo } from "@/utils/api"
+import type { Priority, Todo } from "@/utils/api"
+import { getRolloverCount, rolloverTodos } from "@/utils/store"
 import { useTodos } from "@/hooks/use-todos"
 import { toDateKey, fromDateKey, todayKey } from "@/lib/date"
 import { cn } from "@/lib/utils"
@@ -399,8 +399,8 @@ function TodosPage() {
 
 export default function TodosPageRoute() {
   return (
-    <RequireAuth>
+    <AllowGuest>
       <TodosPage />
-    </RequireAuth>
+    </AllowGuest>
   )
 }

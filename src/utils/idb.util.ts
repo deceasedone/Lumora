@@ -4,19 +4,20 @@ import { VideoItem } from "@/data/lofi"
 import { IDBPDatabase, openDB } from "idb"
 
 import { SessionData } from "@/components/stopwatch"
-import { Todo } from "@/utils/api"
 
 const DB_NAME = "lofi"
-const DB_VERSION = 2
+const DB_VERSION = 3
 
-export const STORES = ["session", "video", "goal", "todo", "settings"] as const
+// guestTodos / guestJournal hold what a visitor makes before creating an
+// account, keyed by id. "todo" is a leftover from the pre-account era.
+export const STORES = ["session", "video", "goal", "todo", "settings", "guestTodos", "guestJournal"] as const
 const STORE_KEY = "items"
 
 export type IDB_STORES = (typeof STORES)[number]
 
 let dbPromise: Promise<IDBPDatabase> | null = null
 
-function getDB() {
+export function getDB() {
   if (!dbPromise) {
     dbPromise = openDB(DB_NAME, DB_VERSION, {
       upgrade(db) {
@@ -153,100 +154,6 @@ export async function getSavedSessionDataIDB(): Promise<SessionData[]> {
   } catch (error) {
     console.error("COULD NOT GET SESSION DATA", error)
     return []
-  }
-}
-
-export async function getAllSavedTodosIDB(): Promise<Todo[]> {
-  try {
-    const db = await getDB()
-    const tx = db.transaction("todo", "readonly")
-    const store = tx.objectStore("todo")
-
-    const data = await store.get(STORE_KEY)
-
-    await tx.done
-
-    return data || []
-  } catch {
-    console.error("COULD NOT GET TODO DATA")
-    return []
-  }
-}
-
-export async function saveTodoIDB(data: Todo): Promise<void> {
-  try {
-    const db = await getDB()
-    const tx = db.transaction("todo", "readwrite")
-    const store = tx.objectStore("todo")
-
-    const existing = (await store.get(STORE_KEY)) || []
-    const updated = [...existing, data]
-
-    await store.put(updated, STORE_KEY)
-    await tx.done
-  } catch {
-    console.error("Failed to save TODO data")
-  }
-}
-
-// Update a specific todo item
-export async function updateTodoInLocalStore(
-  todoId: string,
-  updates: Partial<Pick<Todo, "task" | "completed">>
-): Promise<void> {
-  try {
-    const db = await getDB()
-    const tx = db.transaction("todo", "readwrite")
-    const storeObj = tx.objectStore("todo")
-
-    const existing = (await storeObj.get("items")) as Todo[] | undefined
-    if (!Array.isArray(existing)) {
-      throw new Error("No todos found")
-    }
-
-    const todoIndex = existing.findIndex((todo) => todo.id === todoId)
-    if (todoIndex === -1) {
-      throw new Error(`Todo with id "${todoId}" not found`)
-    }
-
-    // Update the todo item
-    existing[todoIndex] = {
-      ...existing[todoIndex],
-      ...updates,
-      // updatedAt: new Date(),
-    }
-
-    await storeObj.put(existing, "items")
-    await tx.done
-  } catch (err) {
-    console.error(`Failed to update todo ${todoId}:`, err)
-    throw new Error(`Could not update todo "${todoId}"`)
-  }
-}
-
-// Delete a specific todo item
-export async function deleteTodoFromLocalStore(todoId: string): Promise<void> {
-  try {
-    const db = await getDB()
-    const tx = db.transaction("todo", "readwrite")
-    const storeObj = tx.objectStore("todo")
-
-    const existing = (await storeObj.get("items")) as Todo[] | undefined
-    if (!Array.isArray(existing)) {
-      throw new Error("No todos found")
-    }
-
-    const filteredTodos = existing.filter((todo) => todo.id !== todoId)
-
-    if (filteredTodos.length === existing.length) {
-      throw new Error(`Todo with id "${todoId}" not found`)
-    }
-
-    await storeObj.put(filteredTodos, "items")
-    await tx.done
-  } catch (err) {
-    console.error(`Failed to delete todo ${todoId}:`, err)
-    throw new Error(`Could not delete todo "${todoId}"`)
   }
 }
 

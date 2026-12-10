@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
 import {
+  clearSession,
   getAuthStatus,
   hadSessionBefore,
   subscribeToAuth,
@@ -21,7 +22,23 @@ export function useAuthStatus(): AuthStatus {
   return status
 }
 
-// Gates a page on a live session. The access token lives in memory, so after a
+// Pages anyone can use. Guests get browser-only storage. Someone whose session
+// lapsed is different: their data lives on the account, so they go to sign in
+// (once — the hint is cleared, so "continue as guest" from there sticks).
+export function AllowGuest({ children }: { children: React.ReactNode }) {
+  const status = useAuthStatus()
+
+  useEffect(() => {
+    if (status !== "anon" || !hadSessionBefore()) return
+    clearSession()
+    const next = window.location.pathname + window.location.search
+    window.location.replace(`/auth?expired=1&next=${encodeURIComponent(next)}`)
+  }, [status])
+
+  return <>{children}</>
+}
+
+// Gates a page on a live session (lobbies, which need a real identity). The access token lives in memory, so after a
 // reload there is a brief window before the refresh cookie is exchanged — we
 // hold during that window rather than bouncing the user to /auth.
 export function RequireAuth({ children }: { children: React.ReactNode }) {

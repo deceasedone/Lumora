@@ -22,7 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 
-import { createJournalEntry } from "@/utils/api";
+import { createJournalEntry } from "@/utils/store";
 import { toast } from "sonner";
 
 export function Journal() {

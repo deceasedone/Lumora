@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { nanoid } from 'nanoid';
 import { toast } from 'sonner';
 import './join-lobby.css';
-import '@/styles/themes.css';
 
 import { USER_DATA_KEY } from '@/utils/api';
 import { RequireAuth } from '@/components/require-auth';
