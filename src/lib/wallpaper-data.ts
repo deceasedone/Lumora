@@ -9,6 +9,8 @@ import {
   Snowflake,
   Flame,
   Shapes,
+  Radio,
+  TrainFront,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -26,11 +28,12 @@ export interface Category {
 
 // Handpick your wallpapers here
 export const wallpaperData: {
-  mySelections: Wallpaper[];
+  creatorPicks: Wallpaper[];
   youtube: Category[];
   pixabay: Category[];
 } = {
-  mySelections: [
+  // Hand-picked by Lumora's creator; shown first in the wallpaper picker.
+  creatorPicks: [
     { id: 'https://www.youtube.com/watch?v=hj83cwfOF3Y', type: 'youtube', name: 'Soul of Wind 1' },
     { id: 'https://www.youtube.com/watch?v=HSOtku1j600', type: 'youtube', name: 'Soul of Wind 2' },
     { id: 'https://www.youtube.com/watch?v=bP9gMpl1gyQ', type: 'youtube', name: 'Soul of Wind 3' },
@@ -49,7 +52,7 @@ export const wallpaperData: {
       name: 'Lofi',
       icon: Star,
       wallpapers: [
-        { id: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', type: 'youtube', name: '24/7 Lofi Girl' },
+        { id: 'https://www.youtube.com/watch?v=rFZHOHl-L8A', type: 'youtube', name: '24/7 Lofi Girl' },
         { id: 'https://www.youtube.com/watch?v=7XXu_-eoxHo', type: 'youtube', name: 'Playlist 80s Tokyo Vibes'}, 
         { id: 'https://www.youtube.com/watch?v=StNqF4FaD9k', type: 'youtube', name: 'Playlist 80s Chillout Tokyo'}, 
         { id: 'https://www.youtube.com/watch?v=ArHSMbhjLiE', type: 'youtube', name: 'Playlist 80s Tokyo Hiphop'}, 
@@ -58,7 +61,7 @@ export const wallpaperData: {
         { id: 'https://www.youtube.com/watch?v=BrnDlRmW5hs', type: 'youtube', name: 'Old songs but it\'s lofi remix'}, 
         { id: 'https://www.youtube.com/watch?v=Y-_r24GOvjo', type: 'youtube', name: 'Old songs but it\'s lofi remix 2'},
          { id: 'https://www.youtube.com/watch?v=CLeZyIID9Bo', type: 'youtube', name: 'Chill Lofi Mix' },
-         { id: 'https://www.youtube.com/watch?v=OO2kPK5-qno', type: 'youtube', name: 'Lofi Coffee' }, 
+         { id: 'https://www.youtube.com/watch?v=E2vONfzoyRI', type: 'youtube', name: 'Jazz Lofi Radio' }, 
         { id: 'https://www.youtube.com/watch?v=6H-PLF2CR18', type: 'youtube', name: 'Lofi Deep Focus' },
          { id: 'https://www.youtube.com/watch?v=AEl5THIFfZo', type: 'youtube', name: 'inabakumori  Lofi 1' },
          { id: 'https://www.youtube.com/watch?v=4bzEgrvU1lA', type: 'youtube', name: 'inabakumori  Lofi 2' },
@@ -85,13 +88,13 @@ export const wallpaperData: {
 { id: 'https://www.youtube.com/watch?v=J0shA9J-4Nc', type: 'youtube', name: 'Warrior 2' }, 
 { id: 'https://www.youtube.com/watch?v=o-9T184mpY4', type: 'youtube', name: '432hz' }, 
 { id: 'https://www.youtube.com/watch?v=sjkrrmBnpGE', type: 'youtube', name: 'Ambient Study Music' }, 
-{ id: 'https://www.youtube.com/watch?v=OoSzt2Ga8Oc', type: 'youtube', name: 'kaizen' }, 
-{ id: 'https://www.youtube.com/watch?v=J8t2VNkvMk8', type: 'youtube', name: 'ukiyo' }, 
-{ id: 'https://www.youtube.com/watch?v=Zj3v9C3egW0', type: 'youtube', name: 'Anemoia' }, 
-{ id: 'https://www.youtube.com/watch?v=rbxnbB3HWpc', type: 'youtube', name: 'palenoia' },
-{ id: 'https://www.youtube.com/watch?v=SdBGS5-gAgE', type: 'youtube', name: 'Gazing Garden' }, 
-{ id: 'https://www.youtube.com/watch?v=yQs6zk1irEI', type: 'youtube', name: '2:00 am' }, 
-{ id: 'https://www.youtube.com/watch?v=QrATXY0IKqI', type: 'youtube', name: 'cottage core' },
+{ id: 'https://www.youtube.com/watch?v=N0snMcR6aaA', type: 'youtube', name: 'Relaxing Piano Radio' }, 
+{ id: 'https://www.youtube.com/watch?v=jXAEIWcGXwE', type: 'youtube', name: 'Classical Music Radio' }, 
+{ id: 'https://www.youtube.com/watch?v=E_XmwjgRLz8', type: 'youtube', name: 'Chill Guitar Radio' }, 
+{ id: 'https://www.youtube.com/watch?v=-OekvEFm1lo', type: 'youtube', name: 'Gentle Rain Ambience' },
+{ id: 'https://www.youtube.com/watch?v=VAlMDl00mYY', type: 'youtube', name: 'Sleep Lofi Radio' }, 
+{ id: 'https://www.youtube.com/watch?v=xORCbIptqcc', type: 'youtube', name: 'Sleep Ambient Music' }, 
+{ id: 'https://www.youtube.com/watch?v=GSfT7H87zq4', type: 'youtube', name: 'Synth Ambient Radio' },
 { id: 'https://www.youtube.com/watch?v=0w80F8FffQ4', type: 'youtube', name: 'coding music' },
 { id: 'https://www.youtube.com/watch?v=F02iMCEEQWs', type: 'youtube', name: 'peaceful solitude' },
 { id: 'https://www.youtube.com/watch?v=Fzvi-MyHw6w', type: 'youtube', name: 'Ghibli' },
@@ -99,6 +102,54 @@ export const wallpaperData: {
 { id: 'https://www.youtube.com/watch?v=qMh14K8WW58', type: 'youtube', name: 'Medieval music' },
 { id: 'https://www.youtube.com/watch?v=MYTfTKGSRr8', type: 'youtube', name: 'Relaxing Sleep Music' },
 { id: 'https://www.youtube.com/watch?v=gVA4xE82QAk', type: 'youtube', name: 'Relaxing Sleep Music 2' },
+      ],
+    },
+    {
+      name: 'Radio',
+      icon: Radio,
+      wallpapers: [
+        { id: 'https://www.youtube.com/watch?v=JD-kMIpDfnY', type: 'youtube', name: 'Lofi Sleep/Chill Radio' },
+        { id: 'https://www.youtube.com/watch?v=1Tl2FtV06qo', type: 'youtube', name: 'Asian Lofi Radio' },
+        { id: 'https://www.youtube.com/watch?v=0muHFBSiybw', type: 'youtube', name: 'Summer Lofi Radio' },
+        { id: 'https://www.youtube.com/watch?v=CwPCy1GLS38', type: 'youtube', name: 'Sad Lofi Radio' },
+        { id: 'https://www.youtube.com/watch?v=3PFJ9SETS4M', type: 'youtube', name: 'Lofi House Radio' },
+        { id: 'https://www.youtube.com/watch?v=IxPANmjPaek', type: 'youtube', name: 'Medieval Lofi Radio' },
+        { id: 'https://www.youtube.com/watch?v=4xDzrJKXOOY', type: 'youtube', name: 'Synthwave Radio' },
+        { id: 'https://www.youtube.com/watch?v=A8jDx9TLMQc', type: 'youtube', name: 'Relaxing Jazz Radio' },
+        { id: 'https://www.youtube.com/watch?v=S_MOd40zlYU', type: 'youtube', name: 'Dark Ambient Radio' },
+        { id: 'https://www.youtube.com/watch?v=qGohtGC5Rtk', type: 'youtube', name: 'Study With Me (Pomodoro)' },
+      ],
+    },
+    {
+      name: 'Cafés',
+      icon: Coffee,
+      wallpapers: [
+        { id: 'https://www.youtube.com/watch?v=pfx4r7_WdP8', type: 'youtube', name: 'Corner Coffee Shop Jazz' },
+        { id: 'https://www.youtube.com/watch?v=ELdgdT0HK4s', type: 'youtube', name: 'Cozy Coffee Shop & Rain' },
+        { id: 'https://www.youtube.com/watch?v=VF8GsHSAVAc', type: 'youtube', name: 'London Coffee Shop' },
+        { id: 'https://www.youtube.com/watch?v=k_MK7e8zhAA', type: 'youtube', name: 'Autumn Coffee Shop' },
+        { id: 'https://www.youtube.com/watch?v=pq3fC9Oc-uo', type: 'youtube', name: 'Autumn Street Café' },
+      ],
+    },
+    {
+      name: 'Journeys',
+      icon: TrainFront,
+      wallpapers: [
+        { id: 'https://www.youtube.com/watch?v=q8nPaqfRm_c', type: 'youtube', name: 'Riverside Train, Gifu' },
+        { id: 'https://www.youtube.com/watch?v=6mp9Ye0jyvs', type: 'youtube', name: 'Night Train Window' },
+        { id: 'https://www.youtube.com/watch?v=2y2Z06hVmWE', type: 'youtube', name: 'Rainy Shibuya Walk' },
+        { id: 'https://www.youtube.com/watch?v=QuEi_mWLUpA', type: 'youtube', name: 'Harajuku Rain Walk' },
+        { id: 'https://www.youtube.com/watch?v=KDJjrRVik5o', type: 'youtube', name: 'Rain in Victorian London' },
+      ],
+    },
+    {
+      name: 'Cozy',
+      icon: Flame,
+      wallpapers: [
+        { id: 'https://www.youtube.com/watch?v=5RbH5sc6v2Y', type: 'youtube', name: 'Snowstorm Fireplace' },
+        { id: 'https://www.youtube.com/watch?v=f_uSeNs1s2s', type: 'youtube', name: 'Snowfall & Fireplace' },
+        { id: 'https://www.youtube.com/watch?v=kH-ejqOMqeA', type: 'youtube', name: 'Snowy Cabin' },
+        { id: 'https://www.youtube.com/watch?v=q_4KI-ChIIs', type: 'youtube', name: 'Fireplace Ambience' },
       ],
     },
   ],
@@ -262,7 +313,7 @@ export const wallpaperData: {
 };
 
 export const allWallpapers: Wallpaper[] = [
-  ...wallpaperData.mySelections,
+  ...wallpaperData.creatorPicks,
   ...wallpaperData.youtube.flatMap(cat => cat.wallpapers),
   ...wallpaperData.pixabay.flatMap(cat => cat.wallpapers),
 ].filter((v, i, a) => a.findIndex(t => (t.id === v.id)) === i); // Remove duplicates

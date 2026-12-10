@@ -1,16 +1,18 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import YouTube from "react-youtube"
 import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import { useAtom, useAtomValue } from "jotai"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   AudioLines,
   BookText,
   Clock,
   Focus,
+  Layers,
   SquareCheckBig,
+  StickyNote,
   Video,
   ChevronLeft,
   Shuffle,
@@ -20,24 +22,36 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { ThemeDropdown } from "@/components/theme-toggle"
-import { Journal } from "@/components/journal"
+import { LazyJournal } from "@/components/journal-lazy"
 import { AudioManager } from "@/components/beats"
 import { Todo } from "@/components/todo"
 import { Stopwatch } from "@/components/stopwatch"
-import { openAmbientDrawerAtom, openJournalAtom, showAbsoluteFocusAtom } from "@/context/data"
+import {
+  ambientRequestAtom,
+  immersiveActionAtom,
+  isMediaPlayingAtom,
+  openAmbientDrawerAtom,
+  openJournalAtom,
+  openSpacesAtom,
+  pendingSpaceAtom,
+  showAbsoluteFocusAtom,
+} from "@/context/data"
+import { SpacesPanel, wallpaperForSpace } from "@/components/spaces-panel"
+import { StickyNotes, useStickyNotes } from "@/components/sticky-notes"
+import { useWakeLock } from "@/hooks/use-wake-lock"
+import { SPACES, type Space } from "@/data/spaces"
 import { ImmersiveLogo } from "@/components/ImmersiveLogo"
 import { SettingsSheet } from "@/components/settings-sheet"
 import { useShimeji } from "@/components/shimeji/ShimejiSpec"
 import { TimerTitle } from "@/components/timer-title"
-import { openSettingsAtom } from "@/context/settings"
+import { lastWallpaperIdAtom, openSettingsAtom } from "@/context/settings"
 import { wallpaperData, allWallpapers, type Wallpaper } from "@/lib/wallpaper-data"
-import { getSetting, setSetting } from "@/utils/idb.util"
 import { saveSettings } from "@/hooks/use-settings-sync"
-import { RequireAuth } from "@/components/require-auth"
+import { AllowGuest } from "@/components/require-auth"
 
-import "@/styles/themes.css"
 
 // YouTube Player API types as interfaces
 export interface YouTubePlayer {
@@ -183,7 +197,7 @@ function WallpaperSelectionModal({
   const YOUTUBE_VIDEOS_PER_PAGE = 8
   const PIXABAY_VIDEOS_PER_PAGE = 8
 
-  const mySelectionPages = Math.ceil(wallpaperData.mySelections.length / MY_SELECTIONS_PER_PAGE)
+  const mySelectionPages = Math.ceil(wallpaperData.creatorPicks.length / MY_SELECTIONS_PER_PAGE)
   const youtubePages = Math.ceil(wallpaperData.youtube[youtubeIndex]?.wallpapers.length / YOUTUBE_VIDEOS_PER_PAGE)
   const pixabayPages = Math.ceil(wallpaperData.pixabay[pixabayIndex]?.wallpapers.length / PIXABAY_VIDEOS_PER_PAGE)
 
@@ -217,7 +231,7 @@ function WallpaperSelectionModal({
   const getCurrentMySelections = () => {
     const start = mySelectionPage * MY_SELECTIONS_PER_PAGE
     const end = start + MY_SELECTIONS_PER_PAGE
-    return wallpaperData.mySelections.slice(start, end)
+    return wallpaperData.creatorPicks.slice(start, end)
   }
 
   // Pagination for Pixabay
@@ -331,11 +345,11 @@ function WallpaperSelectionModal({
             </div>
           </div>
 
-          {/* My Selection Category */}
+          {/* Creator's picks */}
           <div className="bg-white/10 rounded-2xl p-6 border border-white/20">
             <div className="flex items-center justify-center gap-2 mb-4">
               <MySelectionIcon />
-              <h3 className="text-white font-semibold text-lg">My Favorites</h3>
+              <h3 className="text-white font-semibold text-lg">Creator&rsquo;s picks</h3>
             </div>
             <p className="text-white/70 text-sm text-center mb-6">Live wallpaper with sound</p>
 
@@ -470,7 +484,7 @@ function ImmersivePage() {
   const router = useRouter()
   // --- State Management ---
   const [currentWallpaper, setCurrentWallpaper] = useState<Wallpaper | undefined>(
-    wallpaperData.mySelections.length > 0 ? wallpaperData.mySelections[0] : undefined
+    wallpaperData.creatorPicks.length > 0 ? wallpaperData.creatorPicks[0] : undefined
   )
   const [isToolbarOpen, setIsToolbarOpen] = useState(false)
   const [isClient, setIsClient] = useState(false)
@@ -479,18 +493,111 @@ function ImmersivePage() {
   const [isWallpaperModalOpen, setIsWallpaperModalOpen] = useState(false)
   const [, setSettingsOpen] = useAtom(openSettingsAtom)
   const { summon, count: companionCount } = useShimeji()
-  const [, setYouTubePlayer] = useState<YouTubePlayer | null>(null)
+  const [youTubePlayer, setYouTubePlayer] = useState<YouTubePlayer | null>(null)
+  const musicPlaying = useAtomValue(isMediaPlayingAtom)
+
+  // YouTube wallpapers have their own sound. Only one thing plays at a time:
+  // the wallpaper stays muted while your music is on.
+  useEffect(() => {
+    const player = youTubePlayer as (YouTubePlayer & { mute?: () => void; unMute?: () => void }) | null
+    if (!player) return
+    // YouTube's API throws if its iframe is already gone; never let that
+    // escape into React, where it would take the whole page down.
+    const safely = (fn?: () => void) => {
+      try {
+        fn?.call(player)
+      } catch {
+        // Player was torn down; the next one reports in via onReady.
+      }
+    }
+    if (musicPlaying) {
+      safely(player.mute)
+      return
+    }
+    // A short delay lets autoplay start muted before sound comes on.
+    const timer = window.setTimeout(() => safely(player.unMute), 1000)
+    return () => window.clearTimeout(timer)
+  }, [youTubePlayer, musicPlaying])
   const [isApiReady, setIsApiReady] = useState(false)
 
-  // Reopen on whatever the user was last watching.
+  const [savedWallpaperId, setSavedWallpaperId] = useAtom(lastWallpaperIdAtom)
+
+  // Each wallpaper gets a fresh YouTube player (keyed by id); drop the old one
+  // so nothing calls into a player that's been destroyed.
   useEffect(() => {
-    ;(async () => {
-      const savedId = await getSetting<string>("lastWallpaperId")
-      if (!savedId) return
-      const match = allWallpapers.find((w) => w.id === savedId)
-      if (match) setCurrentWallpaper(match)
-    })()
+    setYouTubePlayer(null)
+  }, [currentWallpaper?.id])
+  const [isSpacesOpen, setIsSpacesOpen] = useAtom(openSpacesAtom)
+  const [pendingSpace, setPendingSpace] = useAtom(pendingSpaceAtom)
+  const requestAmbient = useSetAtom(ambientRequestAtom)
+
+  const applySpace = useCallback(
+    (space: Space) => {
+      const wallpaper = wallpaperForSpace(space)
+      if (wallpaper) {
+        setCurrentWallpaper(wallpaper)
+        setSavedWallpaperId(String(wallpaper.id))
+        void saveSettings({ lastWallpaperId: String(wallpaper.id) })
+      }
+      requestAmbient({ volumes: space.sounds })
+    },
+    [setSavedWallpaperId, requestAmbient]
+  )
+
+  // A Space picked from the command palette on another page.
+  useEffect(() => {
+    if (!pendingSpace) return
+    setPendingSpace(null)
+    const space = SPACES.find((s) => s.id === pendingSpace)
+    if (space) applySpace(space)
+  }, [pendingSpace, setPendingSpace, applySpace])
+
+  const { addNote } = useStickyNotes()
+  // A scene left running on a second screen shouldn't let it go to sleep.
+  useWakeLock(true)
+  const [action, setAction] = useAtom(immersiveActionAtom)
+  const [idle, setIdle] = useState(false)
+  const [caption, setCaption] = useState<string | null>(null)
+  const firstWallpaper = useRef(true)
+
+  // The scene is the point: chrome fades after a few still seconds and the
+  // cursor hides; any movement or key brings it back.
+  useEffect(() => {
+    let timer = window.setTimeout(() => setIdle(true), 4000)
+    const wake = () => {
+      setIdle(false)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setIdle(true), 4000)
+    }
+    const events = ["pointermove", "pointerdown", "keydown", "wheel"] as const
+    events.forEach((e) => window.addEventListener(e, wake, { passive: true }))
+    return () => {
+      window.clearTimeout(timer)
+      events.forEach((e) => window.removeEventListener(e, wake))
+    }
   }, [])
+
+  // Briefly name the new wallpaper whenever it changes (not on first load).
+  useEffect(() => {
+    if (!currentWallpaper) return
+    if (firstWallpaper.current) {
+      firstWallpaper.current = false
+      return
+    }
+    setCaption(currentWallpaper.name)
+    const t = window.setTimeout(() => setCaption(null), 2800)
+    return () => window.clearTimeout(t)
+  }, [currentWallpaper])
+
+  const activeSpaceId =
+    SPACES.find((s) => currentWallpaper && wallpaperForSpace(s)?.id === currentWallpaper.id)?.id ?? null
+
+  // Reopen on whatever was last watched, on this device or another.
+  useEffect(() => {
+    if (!savedWallpaperId) return
+    const match = allWallpapers.find((w) => String(w.id) === savedWallpaperId)
+    if (match) setCurrentWallpaper((cur) => (cur && String(cur.id) === savedWallpaperId ? cur : match))
+  }, [savedWallpaperId])
 
   useEffect(() => {
     setIsClient(true)
@@ -512,12 +619,11 @@ function ImmersivePage() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!currentWallpaper) return
-    void setSetting("lastWallpaperId", currentWallpaper.id)
-    const t = setTimeout(() => void saveSettings({ lastWallpaperId: String(currentWallpaper.id) }), 1500)
-    return () => clearTimeout(t)
-  }, [currentWallpaper])
+  const chooseWallpaper = (wallpaper: Wallpaper) => {
+    setCurrentWallpaper(wallpaper)
+    setSavedWallpaperId(String(wallpaper.id))
+    void saveSettings({ lastWallpaperId: String(wallpaper.id) })
+  }
 
   // --- Event Handlers ---
   const handleRandomWallpaper = () => {
@@ -528,8 +634,25 @@ function ImmersivePage() {
     )
     if (filteredWallpapers.length === 0) return
     const randomIndex = Math.floor(Math.random() * filteredWallpapers.length)
-    setCurrentWallpaper(filteredWallpapers[randomIndex])
+    chooseWallpaper(filteredWallpapers[randomIndex])
   }
+
+  // Palette commands for this page (add a note, shuffle the wallpaper).
+  const shuffleRef = useRef(handleRandomWallpaper)
+  shuffleRef.current = handleRandomWallpaper
+  useEffect(() => {
+    if (!action) return
+    setAction(null)
+    if (action.type === "note") addNote()
+    else shuffleRef.current()
+  }, [action, setAction, addNote])
+
+  useEffect(() => {
+    document.body.style.cursor = idle ? "none" : ""
+    return () => {
+      document.body.style.cursor = ""
+    }
+  }, [idle])
 
   const toggleFullScreen = () => {
     if (!document.fullscreenElement) {
@@ -540,7 +663,7 @@ function ImmersivePage() {
   }
 
   const handleWallpaperSelect = (wallpaper: Wallpaper) => {
-    setCurrentWallpaper(wallpaper)
+    chooseWallpaper(wallpaper)
   }
 
   if (!isClient || !currentWallpaper) {
@@ -552,14 +675,7 @@ function ImmersivePage() {
     setYouTubePlayer(player)
     try {
       player.playVideo()
-      // Unmute after a short delay to ensure autoplay works
-      setTimeout(() => {
-        // Use type assertion to access unMute method
-        const playerWithMute = player as YouTubePlayer & { unMute?: () => void };
-        if (playerWithMute.unMute) {
-          playerWithMute.unMute();
-        }
-      }, 1000)
+      // Sound comes on (or stays off) via the music-aware effect above.
     } catch (error) {
       console.error("Error playing video:", error)
     }
@@ -650,7 +766,10 @@ function ImmersivePage() {
 
       <main>
         <motion.div
-          className="absolute bottom-5 left-5 flex items-center gap-2 rounded-full bg-black/30 p-2 text-white backdrop-blur-sm"
+          className={cn(
+            "absolute bottom-5 left-5 flex items-center gap-2 rounded-full bg-black/30 p-2 text-white backdrop-blur-sm transition-opacity duration-700",
+            idle && "pointer-events-none opacity-0"
+          )}
           animate={{ width: isToolbarOpen ? "auto" : 56 }}
           transition={{ type: "spring", stiffness: 300, damping: 30 }}
         >
@@ -755,7 +874,29 @@ function ImmersivePage() {
                   </DialogContent>
                 </Dialog>
 
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={addNote}
+                  className="rounded-full hover:bg-white/20"
+                  title="Add a sticky note (N)"
+                  aria-label="Add a sticky note"
+                >
+                  <StickyNote />
+                </Button>
+
                 {/* --- WALLPAPER CONTROLS --- */}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsSpacesOpen(true)}
+                  className="rounded-full hover:bg-white/20"
+                  title="Spaces"
+                  aria-label="Spaces"
+                >
+                  <Layers />
+                </Button>
+
                 <Button
                   variant="ghost"
                   size="icon"
@@ -797,6 +938,25 @@ function ImmersivePage() {
         </motion.div>
       </main>
 
+      <StickyNotes />
+
+      <div
+        aria-live="polite"
+        className={cn(
+          "pointer-events-none fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full bg-black/45 px-4 py-1.5 text-sm text-white backdrop-blur-md transition-opacity duration-500",
+          caption ? "opacity-100" : "opacity-0"
+        )}
+      >
+        {caption}
+      </div>
+
+      <SpacesPanel
+        open={isSpacesOpen}
+        onOpenChange={setIsSpacesOpen}
+        activeId={activeSpaceId}
+        onPick={applySpace}
+      />
+
       {/* Wallpaper Selection Modal */}
       <WallpaperSelectionModal
         isOpen={isWallpaperModalOpen}
@@ -805,7 +965,7 @@ function ImmersivePage() {
       />
 
       <TimerTitle />
-      <Journal />
+      <LazyJournal />
       <SettingsSheet />
       <div className="hidden">
         <AudioManager />
@@ -816,8 +976,8 @@ function ImmersivePage() {
 
 export default function ImmersivePageRoute() {
   return (
-    <RequireAuth>
+    <AllowGuest>
       <ImmersivePage />
-    </RequireAuth>
+    </AllowGuest>
   )
 }
