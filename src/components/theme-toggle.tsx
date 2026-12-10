@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Check, PaletteIcon } from "lucide-react"
+import { Check, Monitor, PaletteIcon } from "lucide-react"
 import { useTheme } from "next-themes"
 
 import { cn } from "@/lib/utils"
@@ -31,6 +31,10 @@ export function ThemeSwatch({ theme }: { theme: Theme }) {
   )
 }
 
+// "system" isn't a stylesheet; it means whichever of light/dark the OS prefers.
+const applied = (name: string) =>
+  name === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : name
+
 export function ThemeDropdown({
   className,
   label,
@@ -55,16 +59,16 @@ export function ThemeDropdown({
     if (!isOpen) return
     const target = previewTheme ?? originalTheme.current
     if (!target) return
-    document.documentElement.setAttribute("data-theme", target)
-    document.documentElement.dataset.scheme = schemeForTheme(target)
+    document.documentElement.setAttribute("data-theme", applied(target))
+    document.documentElement.dataset.scheme = schemeForTheme(applied(target))
   }, [previewTheme, isOpen])
 
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open)
     if (!open) {
       if (previewTheme && originalTheme.current) {
-        document.documentElement.setAttribute("data-theme", originalTheme.current)
-        document.documentElement.dataset.scheme = schemeForTheme(originalTheme.current)
+        document.documentElement.setAttribute("data-theme", applied(originalTheme.current))
+        document.documentElement.dataset.scheme = schemeForTheme(applied(originalTheme.current))
       }
       setPreviewTheme(null)
     }
@@ -105,6 +109,23 @@ export function ThemeDropdown({
         sideOffset={8}
         className="max-h-[70vh] w-72 overflow-y-auto p-1"
       >
+        <DropdownMenuItem
+          onClick={() => handleThemeSelect("system")}
+          onMouseEnter={() => handleThemePreview("system")}
+          onMouseLeave={() => setPreviewTheme(null)}
+          onFocus={() => handleThemePreview("system")}
+          onBlur={() => setPreviewTheme(null)}
+          className={cn(
+            "flex cursor-pointer items-center gap-2",
+            theme === "system" && "bg-[var(--accent)] text-[var(--accent-foreground)]"
+          )}
+        >
+          <span className="flex h-5 w-9 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border)]">
+            <Monitor className="h-3.5 w-3.5" aria-hidden />
+          </span>
+          <span className={cn("flex-1", theme === "system" && "font-semibold")}>Match system</span>
+          {theme === "system" && <Check className="h-4 w-4 shrink-0" />}
+        </DropdownMenuItem>
         {(["dark", "light"] as const).map((group) => (
           <div key={group}>
             <p className="px-2 pt-2 pb-1 text-[10px] font-semibold tracking-widest text-[var(--muted-foreground)] uppercase">

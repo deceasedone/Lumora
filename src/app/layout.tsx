@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
+import "@/styles/themes.css"
 
 import { Providers } from "./providers"
 import { siteUrl } from "@/lib/site"
@@ -11,7 +12,7 @@ import { Analytics } from "@vercel/analytics/react"
 const DARK_THEMES = ["dark","dracula","nord","cyberpunk","neon","matrix","monokai","espresso","forest","noctis","vscode","brutalism","starship-hud","art-deco","twilight-indigo","blueprint","canyon-glow","pixel-arcade","aurora-dusk"]
 
 // Stamps data-scheme before paint so color-scheme and dark: variants never flash.
-const schemeScript = `(function(){try{var t=localStorage.getItem("theme")||"dark";document.documentElement.dataset.scheme=${JSON.stringify(DARK_THEMES)}.indexOf(t)>-1?"dark":"light"}catch(e){}})()`
+const schemeScript = `(function(){try{var t=localStorage.getItem("theme")||"dark";if(t==="system")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.scheme=${JSON.stringify(DARK_THEMES)}.indexOf(t)>-1?"dark":"light"}catch(e){}})()`
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

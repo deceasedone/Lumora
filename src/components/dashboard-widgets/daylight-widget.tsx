@@ -148,7 +148,7 @@ export function DaylightWidget() {
       <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)]">
         <span>{isDaytime ? "Day" : "Night"} · {remainingLabel}</span>
         {isDaytime ? (
-          <Sun className="w-3.5 h-3.5 text-orange-400" />
+          <Sun className="w-3.5 h-3.5 text-[var(--warning)]" />
         ) : (
           <Moon className="w-3.5 h-3.5 text-indigo-400" />
         )}
@@ -183,7 +183,7 @@ export function DaylightWidget() {
           >
             {isDaytime ? (
               <Sun className={cn(
-                "w-6 h-6 text-orange-400 drop-shadow-md",
+                "w-6 h-6 text-[var(--warning)] drop-shadow-md",
                 !reducedMotion && "animate-[spin_10s_linear_infinite]"
               )} />
             ) : (
@@ -193,9 +193,9 @@ export function DaylightWidget() {
         </div>
         {/* Ground / Horizon Line (Trees sit exactly ON this line now) */}
         <div className="relative h-4 border-b-[1.5px] border-[var(--border)]">
-          <TreePine className="w-4 h-4 text-emerald-600/70 absolute bottom-0 left-[15%]" />
-          <TreePine className="w-3 h-3 text-emerald-600/50 absolute bottom-0 left-[20%]" />
-          <TreePine className="w-5 h-5 text-emerald-600/70 absolute bottom-0 right-[10%]" />
+          <TreePine className="w-4 h-4 text-[var(--success)]/70 absolute bottom-0 left-[15%]" />
+          <TreePine className="w-3 h-3 text-[var(--success)]/50 absolute bottom-0 left-[20%]" />
+          <TreePine className="w-5 h-5 text-[var(--success)]/70 absolute bottom-0 right-[10%]" />
         </div>
         
         {/* Times physically placed BELOW the ground line so they don't overlap */}
@@ -212,7 +212,7 @@ export function DaylightWidget() {
     <div className="rounded-[var(--radius)] p-3 sm:p-4 bg-[var(--card)] border border-[var(--border)] flex flex-col gap-1 h-full w-full overflow-hidden">
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--card-foreground)]">
-          <Sun className="w-4 h-4 text-orange-400" />
+          <Sun className="w-4 h-4 text-[var(--warning)]" />
           Daylight
         </div>
         {headerRight}

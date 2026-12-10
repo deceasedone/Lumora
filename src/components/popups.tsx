@@ -8,7 +8,7 @@ const getRandomItem = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.le
 
 export const showMotivationToast = () => {
   toast(getRandomItem(MOTIVATIONAL_QUOTES), {
-    icon: <Lightbulb className="h-4 w-4 text-yellow-400" />,
+    icon: <Lightbulb className="h-4 w-4 text-[var(--warning)]" />,
     duration: 5000,
   })
 }

@@ -17,8 +17,8 @@ import {
 // Priority reads as a colour first and a word second, so a list scans at a glance.
 const PRIORITY_STYLES: Record<Priority, string> = {
   0: "text-[var(--muted-foreground)]",
-  1: "text-[var(--chart-2)]",
-  2: "text-[var(--chart-4)]",
+  1: "text-[var(--info)]",
+  2: "text-[var(--warning)]",
   3: "text-[var(--destructive)]",
 }
 

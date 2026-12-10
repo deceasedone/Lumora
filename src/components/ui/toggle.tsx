@@ -11,21 +11,19 @@ const MinimalToggle = React.forwardRef<HTMLInputElement, React.InputHTMLAttribut
           type="checkbox"
           ref={ref}
           className={cn(
-            "group h-0 w-0",
+            "peer h-0 w-0",
             "[&:checked+span:before]:translate-x-[1.9em]",
-            "[&:checked+span:before]:bg-orange-500/70",
-            "dark:[&:checked+span:before]:bg-orange-500",
-            "[&:checked+span]:bg-orange-300",
-            "dark:[&:checked+span]:bg-orange-900/70",
+            "[&:checked+span:before]:bg-[var(--primary)]",
+            "[&:checked+span]:bg-[var(--primary)]/30",
+            "[&:focus-visible+span]:ring-2 [&:focus-visible+span]:ring-[var(--ring)]",
             className
           )}
           {...props}
         />
         <span className={cn(
-          "absolute inset-0 cursor-pointer rounded-[30px] bg-gray-300 transition ease-in-out",
+          "absolute inset-0 cursor-pointer rounded-full border border-[var(--border)] bg-[var(--muted)] transition ease-in-out",
           "before:absolute before:bottom-[0.2em] before:left-[0.2em] before:h-[1.4em] before:w-[1.4em]",
-          "before:rounded-[20px] before:bg-gray-400 before:transition before:duration-300 before:content-['']",
-          "dark:bg-gray-700 dark:before:bg-gray-400"
+          "before:rounded-full before:bg-[var(--muted-foreground)] before:transition before:duration-300 before:content-['']"
         )} />
       </label>
     )
