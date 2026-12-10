@@ -7,7 +7,11 @@ import {
   isPomodoroBreakAtom,
   PomodoroDurationsAtom,
   timerAtom,
+  timerCommandAtom,
+  timerStatusAtom,
 } from "@/context/data"
+import { useWakeLock } from "@/hooks/use-wake-lock"
+import { FloatingTimerPortal, useFloatingTimer } from "./floating-timer"
 import { saveSessionDataIDB } from "@/utils/idb.util"
 import { todayKey } from "@/lib/date"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
@@ -16,6 +20,7 @@ import {
   ClockIcon,
   HourglassIcon,
   PauseIcon,
+  PictureInPicture2Icon,
   PlayIcon,
   RotateCcwIcon,
   SkipForwardIcon,
@@ -27,6 +32,7 @@ import { formatTimeMain } from "@/lib/utils"
 import { notify, playChime } from "@/lib/alerts"
 import { notificationSettingsAtom } from "@/context/settings"
 import { createSession } from "@/utils/api"
+import { getAuthStatus } from "@/utils/session"
 import { BREAK_ACTIVITIES, BREAK_QUOTES } from "@/data/lofi"
 import { toast } from "sonner"
 
@@ -282,7 +288,8 @@ export function Stopwatch() {
 
         // Fire-and-forget: IndexedDB already holds it, and the POST is
         // idempotent on the session id so a retry can't double-count.
-        void createSession({
+        // Guests keep it locally; it's uploaded when they create an account.
+        if (getAuthStatus() === "authed") void createSession({
           id: sessionData.id,
           mode: sessionData.mode,
           date: sessionData.date,
@@ -583,8 +590,27 @@ export function Stopwatch() {
     handleCountdownEnd,
   ])
 
+  // Share state with the floating timer and keep the screen on while timing.
+  const setTimerStatus = useSetAtom(timerStatusAtom)
+  const [timerCommand, setTimerCommand] = useAtom(timerCommandAtom)
+  const floating = useFloatingTimer()
+  useWakeLock(isTimerRunning && !isPaused)
+
+  useEffect(() => {
+    setTimerStatus({ running: isTimerRunning, paused: isPaused, mode, isBreak: pomodoroPhase === "break" })
+  }, [isTimerRunning, isPaused, mode, pomodoroPhase, setTimerStatus])
+
+  useEffect(() => {
+    if (!timerCommand) return
+    setTimerCommand(null)
+    if (!isTimerRunning || isTransitioning) return
+    if (timerCommand.type === "toggle") void handleStartPause()
+    else void handleStop()
+  }, [timerCommand, setTimerCommand, isTimerRunning, isTransitioning, handleStartPause, handleStop])
+
   return (
     <>
+      <FloatingTimerPortal target={floating.window} />
       <div className="flex h-full w-full items-center justify-center">
         {/* Desktop Layout */}
         <div className="hidden lg:flex lg:w-full lg:items-center lg:justify-between lg:gap-4 lg:px-2">
@@ -625,6 +651,20 @@ export function Stopwatch() {
                   title={`Skip ${pomodoroPhase === "focus" ? "Focus" : "Break"}`}
                 >
                   <SkipForwardIcon className="h-4 w-4" />
+                </Button>
+              )}
+
+              {floating.supported && (
+                <Button
+                  onClick={() => void (floating.isOpen ? floating.close() : floating.open())}
+                  variant="outline"
+                  size="sm"
+                  className="h-10 w-10"
+                  title={floating.isOpen ? "Close the floating timer" : "Pop out a floating timer that stays on top"}
+                  aria-label={floating.isOpen ? "Close the floating timer" : "Pop out the timer"}
+                  aria-pressed={floating.isOpen}
+                >
+                  <PictureInPicture2Icon className="h-4 w-4" />
                 </Button>
               )}
 
