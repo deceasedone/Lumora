@@ -14,7 +14,22 @@ export interface TodosInfo {
 
 export const allTodosAtom = atom<import("@/utils/api").Todo[]>([])
 
-export const todosLoadedAtom = atom<boolean>(false)
+// A set of ambient sounds to start together (a Space), with their volumes.
+// AudioManager applies it and clears it.
+export const ambientRequestAtom = atom<{ volumes: Record<string, number> } | null>(null)
+
+export const openSpacesAtom = atom<boolean>(false)
+
+export const commandPaletteOpenAtom = atom<boolean>(false)
+
+// Commands the palette sends to the immersive page ("at" makes repeats distinct).
+export const immersiveActionAtom = atom<{ type: "note" | "shuffle"; at: number } | null>(null)
+
+// A Space picked outside immersive mode; the immersive page applies it on open.
+export const pendingSpaceAtom = atom<string | null>(null)
+
+// Whose todos are loaded: a user id or "guest". A different value means reload.
+export const todosLoadedForAtom = atom<string | null>(null)
 
 export const todosLoadingAtom = atom<boolean>(false)
 
@@ -28,11 +43,17 @@ export const playerVolumeAtom = atom<number[]>([50])
 
 export const isMediaPlayingAtom = atom<boolean>(false)
 
+// Where the dashboard wants the video drawn; null on every other page.
+export const playerSlotAtom = atom<HTMLElement | null>(null)
+
 export const MediaProgressAtom = atom<number>(0)
 
 export const MediaDurationAtom = atom<number>(0)
 
 export const AllVideosListAtom = atom<VideoItem[]>(LOFI_CHANNELS)
+
+// Channels that failed to embed during this visit; prev/next steps over them.
+export const unplayableChannelsAtom = atom<ReadonlySet<string>>(new Set<string>())
 
 export const CurrentlyPlayingMediaAtom = atom<{
   type: "lofi" | "video"
@@ -42,6 +63,17 @@ export const CurrentlyPlayingMediaAtom = atom<{
 export const dailyGoalAtom = atom<number>(2 * ONE_HOUR)
 
 export const timerAtom = atom<number>(0)
+
+// What the timer is doing, for views outside the Stopwatch (the floating timer).
+export const timerStatusAtom = atom<{
+  running: boolean
+  paused: boolean
+  mode: "stopwatch" | "pomodoro" | "countdown"
+  isBreak: boolean
+}>({ running: false, paused: false, mode: "stopwatch", isBreak: false })
+
+// Requests from those views; the Stopwatch acts on them.
+export const timerCommandAtom = atom<{ type: "toggle" | "stop"; at: number } | null>(null)
 
 export const isPomodoroBreakAtom = atom<boolean>(false)
 

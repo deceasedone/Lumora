@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import Link from "next/link"
 import { useSetAtom } from "jotai"
 import { PlusIcon, SearchIcon, Trash2Icon, CalendarIcon } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
 import { AnimatePresence, motion } from "motion/react"
 import { useForm } from "react-hook-form"
 import * as z from "zod"
@@ -108,7 +109,14 @@ export function Todo() {
           <div className="py-2">
             <AnimatePresence mode="wait">
               {loading ? (
-                 <div className="text-center text-sm text-[var(--muted-foreground)] py-12">Loading...</div>
+                <div key="loading" className="space-y-3 px-1 py-2" aria-label="Loading tasks">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <Skeleton className="h-4 w-4 rounded" />
+                      <Skeleton className={i % 2 ? "h-4 w-1/2" : "h-4 w-3/4"} />
+                    </div>
+                  ))}
+                </div>
               ) : filteredTodos.length === 0 ? (
                 <motion.div
                   key="empty"
@@ -319,8 +327,8 @@ export function TodoItem({ todo, index, onToggle, onDelete }: TodoItemProps) {
           disabled={isUpdating}
           className={cn(
             "border-[var(--border)] transition-all duration-200",
-            "data-[state=checked]:border-[var(--todo-completed)]",
-            "data-[state=checked]:bg-[var(--todo-completed)] data-[state=checked]:text-[var(--background)]",
+            "data-[state=checked]:border-[var(--success)]",
+            "data-[state=checked]:bg-[var(--success)] data-[state=checked]:text-[var(--success-foreground)]",
             "hover:border-[var(--ring)]"
           )}
         />
@@ -365,6 +373,7 @@ export function TodoItem({ todo, index, onToggle, onDelete }: TodoItemProps) {
           )}
           disabled={isDeleting}
           onClick={handleDelete}
+          aria-label={`Delete "${todo.task}"`}
         >
           <Trash2Icon className="h-4 w-4" />
         </Button>

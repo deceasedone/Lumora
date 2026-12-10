@@ -21,7 +21,8 @@ export function BottomHeader() {
           <div className="flex-1 min-w-0">
             <DaylightWidget />
           </div>
-          <div className="flex-1 min-w-0">
+          {/* Too cramped beside the player in a half-width window; back from 1024px. */}
+          <div className="flex-1 min-w-0 md:max-lg:hidden">
             <YearWidget />
           </div>
           <WorldClockWidget />

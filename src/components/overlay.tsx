@@ -22,13 +22,15 @@ import {
   YoutubeIcon,
   LogOutIcon,
   MinusIcon,
+  CheckIcon,
 } from "lucide-react"
+import Image from "next/image"
 
 import { cn, formatDuration } from "@/lib/utils"
 import { useTodayFocusMs } from "@/hooks/use-today-focus"
 import {
-  AllVideosListAtom,
   CurrentlyPlayingMediaAtom,
+  isMediaPlayingAtom,
   dailyGoalAtom,
   openAmbientDrawerAtom,
   openJournalAtom,
@@ -36,11 +38,12 @@ import {
 } from "@/context/data"
 import type { VideoItem } from "@/data/lofi"
 import {
-  clearStoreByName,
-  deleteVideoFromList,
-  setDailyGoalIDB,
-  updateVideoList,
-} from "@/utils/idb.util"
+  RECOMMENDATION_CATEGORIES,
+  RECOMMENDATIONS,
+  recommendationUrl,
+  type Recommendation,
+  type RecommendationCategory,
+} from "@/data/recommended"
 
 import { Button } from "@/components/ui/button"
 import { SheetTitle } from "@/components/ui/sheet"
@@ -72,7 +75,10 @@ import {
 } from "./ui/sheet"
 import { ThemeDropdown } from "./theme-toggle"
 import { ProfilePopup } from "./profile-popup"
-import { logout } from "@/utils/api"
+import { usePlaylist } from "@/hooks/use-playlist"
+import { saveSettings } from "@/hooks/use-settings-sync"
+import { signOut } from "@/utils/local-data"
+import { useAuthStatus } from "@/components/require-auth"
 
 const ONE_HOUR = 60 * 60 * 1000
 const MAX_FOCUS_TIME = 12 * ONE_HOUR
@@ -158,7 +164,7 @@ export function DailyGoalDrawerTrigger() {
 
   const onSubmit = (data: { goal: number }) => {
     setGoal(data.goal * ONE_HOUR)
-    setDailyGoalIDB(data.goal * ONE_HOUR)
+    void saveSettings({ dailyGoalMs: data.goal * ONE_HOUR })
     setIsOpen(false)
     toast.success("Daily goal updated!")
   }
@@ -300,6 +306,7 @@ export function UserSettingNavButton({
   label?: string
 }) {
   const [isProfileOpen, setIsProfileOpen] = useState(false)
+  const isGuest = useAuthStatus() === "anon"
 
   return (
     <>
@@ -318,21 +325,31 @@ export function UserSettingNavButton({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onSelect={() => setIsProfileOpen(true)}>
-            <User className="mr-2 h-4 w-4" />
-            <span>Profile</span>
-          </DropdownMenuItem>
+          {isGuest ? (
+            <>
+              <DropdownMenuItem onSelect={() => window.location.assign("/auth?mode=signup&next=/dashboard")}>
+                <User className="mr-2 h-4 w-4" />
+                <span>Create account</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => window.location.assign("/auth?next=/dashboard")}>
+                <LogOutIcon className="mr-2 h-4 w-4 rotate-180" />
+                <span>Sign in</span>
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onSelect={() => setIsProfileOpen(true)}>
+                <User className="mr-2 h-4 w-4" />
+                <span>Profile</span>
+              </DropdownMenuItem>
 
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={async () => {
-              await logout()
-              window.location.href = "/auth"
-            }}
-          >
-            <LogOutIcon className="mr-2 h-4 w-4" />
-            <span>Sign Out</span>
-          </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => void signOut()}>
+                <LogOutIcon className="mr-2 h-4 w-4" />
+                <span>Sign Out</span>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
@@ -432,7 +449,7 @@ export function AbsoluteFocusOverlay(): JSX.Element | null {
   )
 }
 
-function AddVideoForm({ onAdded }: { onAdded: (v: VideoItem) => void }) {
+function AddVideoForm({ onAdded }: { onAdded: (v: VideoItem) => Promise<void> }) {
   const [isOpen, setIsOpen] = useState(false)
   const form = useForm({
     resolver: zodResolver(z.object({ url: z.string().url() })),
@@ -447,7 +464,7 @@ function AddVideoForm({ onAdded }: { onAdded: (v: VideoItem) => void }) {
       }
 
       const response = await fetch(
-        `https://www.youtube.com/oembed?url=${data.url}&format=json`
+        `https://www.youtube.com/oembed?url=${encodeURIComponent(data.url)}&format=json`
       )
       if (!response.ok) {
         throw new Error("Failed to fetch video details")
@@ -460,8 +477,7 @@ function AddVideoForm({ onAdded }: { onAdded: (v: VideoItem) => void }) {
         title: details.title || "YouTube Video",
         author: details.author_name || "YouTube",
       }
-      await updateVideoList(newVideo)
-      onAdded(newVideo)
+      await onAdded(newVideo)
       toast.success("Video added successfully!")
       form.reset()
       setIsOpen(false)
@@ -518,20 +534,87 @@ function AddVideoForm({ onAdded }: { onAdded: (v: VideoItem) => void }) {
   )
 }
 
+function RecommendationRow({
+  item,
+  saved,
+  onPlay,
+  onAdd,
+}: {
+  item: Recommendation
+  saved: boolean
+  onPlay: () => void
+  onAdd: () => void
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-[var(--border)] p-2">
+      <button
+        type="button"
+        onClick={onPlay}
+        className="group relative h-[54px] w-24 shrink-0 overflow-hidden rounded-md bg-[var(--muted)]"
+        aria-label={`Play ${item.title}`}
+      >
+        <Image
+          src={`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`}
+          alt=""
+          width={96}
+          height={54}
+          className="h-full w-full object-cover"
+        />
+        <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+          <PlayIcon className="h-5 w-5 text-white" />
+        </span>
+        {item.live && (
+          <span className="absolute bottom-1 left-1 rounded bg-[var(--destructive)] px-1 text-[9px] font-semibold text-[var(--destructive-foreground)]">
+            LIVE
+          </span>
+        )}
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 text-sm leading-tight font-medium">{item.title}</p>
+        <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">{item.author}</p>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8 shrink-0"
+        onClick={onAdd}
+        disabled={saved}
+        aria-label={saved ? "In your playlist" : `Add ${item.title} to your playlist`}
+        title={saved ? "In your playlist" : "Add to playlist"}
+      >
+        {saved ? <CheckIcon className="h-4 w-4 text-[var(--success)]" /> : <PlusIcon className="h-4 w-4" />}
+      </Button>
+    </div>
+  )
+}
+
 export function AllVideoPanel() {
-  const [videos, setVideos] = useAtom(AllVideosListAtom)
+  const { videos, addVideo, removeVideo, clearPlaylist } = usePlaylist()
   const setCurrentlyPlaying = useSetAtom(CurrentlyPlayingMediaAtom)
+  const setIsPlaying = useSetAtom(isMediaPlayingAtom)
   const [searchQuery, setSearchQuery] = useState("")
+  const [view, setView] = useState<"playlist" | "discover">("playlist")
+  const [category, setCategory] = useState<RecommendationCategory | "All">("All")
 
   const handleSelectVideo = (url: string) => {
     setCurrentlyPlaying({ type: "video", src: url })
     toast.info("Now playing selected video")
   }
 
+  const playRecommendation = (item: Recommendation) => {
+    setCurrentlyPlaying({ type: "video", src: recommendationUrl(item.id) })
+    setIsPlaying(true)
+    toast.info(`Playing ${item.title}`)
+  }
+
+  const addRecommendation = async (item: Recommendation) => {
+    await addVideo({ id: item.id, title: item.title, url: recommendationUrl(item.id), author: item.author })
+    toast.success("Added to your playlist")
+  }
+
   const handleDeleteVideo = async (url: string) => {
     try {
-      await deleteVideoFromList(url)
-      setVideos((prev) => prev.filter((v) => v.url !== url))
+      await removeVideo(url)
       toast.success("Video removed from playlist")
     } catch {
       toast.error("Failed to remove video")
@@ -540,55 +623,106 @@ export function AllVideoPanel() {
 
   const handleClearAll = async () => {
     try {
-      await clearStoreByName("video")
-      setVideos([])
+      await clearPlaylist()
       toast.success("Playlist cleared")
     } catch {
       toast.error("Failed to clear playlist")
     }
   }
 
-  const filteredVideos = videos.filter((video) =>
-    video.title.toLowerCase().includes(searchQuery.toLowerCase())
+  const query = searchQuery.trim().toLowerCase()
+  const filteredVideos = videos.filter((video) => video.title.toLowerCase().includes(query))
+  const savedUrls = new Set(videos.map((v) => v.url))
+  const recommendations = RECOMMENDATIONS.filter(
+    (r) =>
+      (category === "All" || r.category === category) &&
+      (!query || `${r.title} ${r.author}`.toLowerCase().includes(query))
   )
 
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" aria-label="Video library">
           <ListMusicIcon />
         </Button>
       </SheetTrigger>
       <SheetContent className="flex flex-col gap-4 !max-w-md p-0">
-        {/* Accessibility: SheetTitle for screen readers and visible heading */}
         <SheetTitle className="mt-2 ml-4">Video Library</SheetTitle>
-        <div className="flex items-center justify-between border-b p-4">
-          <div className="flex items-center gap-3">
-            <VideoIcon className="h-5 w-5" />
-          </div>
-        </div>
 
         <div className="flex flex-col gap-4 px-4">
-          <p className="text-sm text-muted-foreground">
-            Manage and play your saved YouTube videos
-          </p>
+          <div role="tablist" aria-label="Video library" className="grid grid-cols-2 rounded-lg bg-[var(--muted)] p-1">
+            {(["playlist", "discover"] as const).map((tab) => (
+              <button
+                key={tab}
+                role="tab"
+                aria-selected={view === tab}
+                onClick={() => setView(tab)}
+                className={cn(
+                  "rounded-md py-1.5 text-sm font-medium transition-colors",
+                  view === tab
+                    ? "bg-[var(--background)] text-[var(--foreground)] shadow-sm"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                )}
+              >
+                {tab === "playlist" ? `Your playlist (${videos.length})` : "Discover"}
+              </button>
+            ))}
+          </div>
+
           <Input
-            placeholder="Search videos..."
+            placeholder={view === "playlist" ? "Search your playlist..." : "Search recommendations..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <AddVideoForm onAdded={(v) => setVideos((prev) => [...prev, v])} />
-            <Button variant="outline" onClick={handleClearAll} disabled={videos.length === 0}>
-              <Trash2Icon className="mr-2 h-4 w-4" />
-              Clear All
-            </Button>
-          </div>
+
+          {view === "playlist" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <AddVideoForm onAdded={addVideo} />
+              <Button variant="outline" onClick={handleClearAll} disabled={videos.length === 0}>
+                <Trash2Icon className="mr-2 h-4 w-4" />
+                Clear All
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {(["All", ...RECOMMENDATION_CATEGORIES] as const).map((c) => (
+                <button
+                  key={c}
+                  onClick={() => setCategory(c)}
+                  aria-pressed={category === c}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    category === c
+                      ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]"
+                      : "border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  )}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <ScrollArea className="flex-1 px-4 min-h-0 overflow-auto">
           <div className="flex flex-col gap-2 pb-4">
-            {filteredVideos.length > 0 ? (
+            {view === "discover" ? (
+              recommendations.length > 0 ? (
+                recommendations.map((item) => (
+                  <RecommendationRow
+                    key={item.id}
+                    item={item}
+                    saved={savedUrls.has(recommendationUrl(item.id))}
+                    onPlay={() => playRecommendation(item)}
+                    onAdd={() => void addRecommendation(item)}
+                  />
+                ))
+              ) : (
+                <p className="py-10 text-center text-sm text-[var(--muted-foreground)]">
+                  Nothing matches “{searchQuery}”. Try another word or category.
+                </p>
+              )
+            ) : filteredVideos.length > 0 ? (
               filteredVideos.map((video) => (
                 <div
                   key={video.id + '-' + video.url}
@@ -604,7 +738,7 @@ export function AllVideoPanel() {
                       <div className="flex items-center gap-1.5">
                         <YoutubeIcon className="h-3 w-3 text-muted-foreground" />
                         <span className="text-xs text-muted-foreground">
-                          YouTube
+                          {video.author || "YouTube"}
                         </span>
                       </div>
                     </div>
@@ -613,6 +747,7 @@ export function AllVideoPanel() {
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 shrink-0"
+                    aria-label={`Remove ${video.title}`}
                     onClick={(e) => {
                       e.stopPropagation()
                       handleDeleteVideo(video.url)
@@ -625,10 +760,15 @@ export function AllVideoPanel() {
             ) : (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12 text-center">
                 <VideoIcon className="mx-auto h-10 w-10 text-muted-foreground" />
-                <h3 className="mt-4 text-lg font-semibold">No Videos Found</h3>
+                <h3 className="mt-4 text-lg font-semibold">
+                  {videos.length ? "No videos match" : "Your playlist is empty"}
+                </h3>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Add a video to get started.
+                  Add a YouTube link, or pick something from Discover.
                 </p>
+                <Button variant="outline" size="sm" className="mt-4" onClick={() => setView("discover")}>
+                  Open Discover
+                </Button>
               </div>
             )}
           </div>
@@ -649,7 +789,7 @@ export function MobileNavbar() {
   }, [isAbsFocusMode, open])
 
   return (
-    <div className="flex lg:hidden">
+    <div className="flex md:hidden">
       <Drawer open={!isAbsFocusMode && open} onOpenChange={setIsOpen}>
         <DrawerTrigger asChild>
           <Button variant="ghost" size="icon" onClick={() => setIsOpen(true)}>
