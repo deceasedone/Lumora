@@ -118,13 +118,13 @@ const StepCard: React.FC<{ step: Step; isActive: boolean; onClick: () => void }>
                 Step {step.id}
               </Badge>
               {isActive && (
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-[#7AB8A8]">
+                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-[#3D6B5C]">
                   <CheckCircle className="w-4 h-4" />
                 </motion.div>
               )}
             </div>
             <h3
-              className={`font-semibold text-lg mb-2 transition-colors ${isActive ? "text-[#7AB8A8]" : "text-[#2C3338]"}`}
+              className={`font-semibold text-lg mb-2 transition-colors ${isActive ? "text-[#3D6B5C]" : "text-[#2C3338]"}`}
             >
               {step.title}
             </h3>
@@ -243,12 +243,12 @@ const HowItWorks: React.FC<HowItWorksProps> = ({
         <div className="text-center mb-12">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
             <div className="inline-block mb-4 px-4 py-2 bg-[#E8F0EC] border border-[#A8C5D4]/40 rounded-full">
-              <span className="text-[#7AB8A8] text-sm font-medium">🚀 Simple Process</span>
+              <span className="text-[#3D6B5C] text-sm font-medium">🚀 Simple Process</span>
             </div>
             <h1 className="text-5xl md:text-7xl font-bold mb-8 text-[#2C3338] leading-tight">
               Your Journey to
               <br />
-              <span className="text-[#7AB8A8]">
+              <span className="text-[#3D6B5C]">
                 Peak Focus
               </span>
             </h1>
@@ -265,7 +265,7 @@ const HowItWorks: React.FC<HowItWorksProps> = ({
               <span className="text-sm font-medium text-[#2C3338]">
                 Step {currentStep + 1} of {steps.length}
               </span>
-              <span className="text-sm text-[#2C3338]/60">{Math.round(progressPercentage)}% Complete</span>
+              <span className="text-sm text-[#2C3338]/75">{Math.round(progressPercentage)}% Complete</span>
             </div>
             <Progress value={progressPercentage} className="h-2" />
           </div>
@@ -294,7 +294,7 @@ const HowItWorks: React.FC<HowItWorksProps> = ({
               onClick={prevStep}
               disabled={currentStep === 0}
               aria-label="Previous step"
-              className="border-[#A8C5D4]/40 text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
+              className="border-[#A8C5D4]/40 text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
             >
               <ChevronLeft className="w-4 h-4 mr-1" />
               Previous
@@ -305,7 +305,7 @@ const HowItWorks: React.FC<HowItWorksProps> = ({
               onClick={nextStep}
               disabled={currentStep === steps.length - 1}
               aria-label="Next step"
-              className="border-[#A8C5D4]/40 text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
+              className="border-[#A8C5D4]/40 text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
             >
               Next
               <ChevronRight className="w-4 h-4 ml-1" />
@@ -319,14 +319,14 @@ const HowItWorks: React.FC<HowItWorksProps> = ({
                 size="sm"
                 onClick={() => setIsPlaying(!isPlaying)}
                 aria-label={isPlaying ? "Pause autoplay" : "Start autoplay"}
-                className="text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338]"
+                className="text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338]"
               >
                 <Play className={`w-4 h-4 mr-2 ${isPlaying ? "opacity-50" : ""}`} />
                 {isPlaying ? "Pause" : "Play"}
               </Button>
             )}
 
-            <Button className="group bg-[#8FBC8F] text-white hover:bg-[#7AB8A8] shadow-md">
+            <Button className="group bg-[#3D6B5C] text-white hover:bg-[#335A4D] shadow-md">
               Get Started Now
               <ArrowRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-1" />
             </Button>

@@ -32,7 +32,7 @@ export const CTA = React.memo(function CTA({ onGetStarted }: CTAProps) {
           <h2 className={cn("text-5xl md:text-8xl font-bold mb-8 text-[#2C3338] relative z-20 leading-tight")}>
             Ready to Enter
             <br />
-            <span className="text-[#7AB8A8]">
+            <span className="text-[#3D6B5C]">
               LUMORA?
             </span>
           </h2>
@@ -42,19 +42,21 @@ export const CTA = React.memo(function CTA({ onGetStarted }: CTAProps) {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-6 justify-center items-center mb-16 relative z-20">
-            <Button
-              onClick={onGetStarted}
-              size="lg"
-              className="bg-[#8FBC8F] text-white hover:bg-[#7AB8A8] px-12 py-6 text-xl font-bold shadow-lg border-0 group"
-            >
-              <Zap className="w-6 h-6 mr-3 group-hover:rotate-12 transition-transform duration-300" />
-              Start Your Journey
-              <ArrowRight className="w-6 h-6 ml-3 group-hover:translate-x-1 transition-transform duration-300" />
-            </Button>
+            <span className="cta-glow-border inline-flex rounded-[calc(var(--radius)+3px)] p-[3px] shadow-lg">
+              <Button
+                onClick={onGetStarted}
+                size="lg"
+                className="bg-[#4A7A68] text-white hover:bg-[#3D6B5C] px-12 py-6 text-xl font-bold border-0 group"
+              >
+                <Zap className="w-6 h-6 mr-3 group-hover:rotate-12 transition-transform duration-300" />
+                Start focusing as a guest
+                <ArrowRight className="w-6 h-6 ml-3 group-hover:translate-x-1 transition-transform duration-300" />
+              </Button>
+            </span>
           </div>
 
-          <div className="mt-4 text-sm text-[#2C3338]/60 relative z-20">
-            <p>✨ No credit card required • 🚀 Setup in 60 seconds • 🔒 Your data stays private</p>
+          <div className="mt-4 text-sm text-[#2C3338]/75 relative z-20">
+            <p>✨ No account needed to start • 🎧 Free focus music & sounds • 🔒 Saved in your browser until you sign up</p>
           </div>
         </div>
       </div>

@@ -18,7 +18,7 @@ export function TestimonialsSection({ title, description, testimonials, classNam
       <div className="mx-auto flex max-w-7xl flex-col items-center gap-4 text-center sm:gap-16 relative z-10">
         <div className="flex flex-col items-center gap-4 px-4 sm:gap-8">
           <div className="inline-block mb-4 px-4 py-2 bg-[#E8F0EC] border border-[#A8C5D4]/40 rounded-full">
-            <span className="text-[#7AB8A8] text-sm font-medium">💚 Community Love</span>
+            <span className="text-[#3D6B5C] text-sm font-medium">💚 Community Love</span>
           </div>
           <h2 className="max-w-[720px] text-3xl font-semibold leading-tight sm:text-5xl sm:leading-tight text-[#2C3338]">
             {title}

@@ -39,7 +39,7 @@ export function TestimonialCard({ author, text, href, className }: TestimonialCa
         </Avatar>
         <div className="flex flex-col items-start">
           <h3 className="text-md font-semibold leading-none text-[#2C3338]">{author.name}</h3>
-          <p className="text-sm text-[#7AB8A8]">{author.handle}</p>
+          <p className="text-sm text-[#3D6B5C]">{author.handle}</p>
         </div>
       </div>
       <p className="sm:text-md mt-4 text-sm text-[#2C3338]/70">{text}</p>

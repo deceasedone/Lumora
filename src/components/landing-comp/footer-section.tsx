@@ -43,10 +43,10 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
                 </div>
               </div>
               <div>
-                <span className="text-2xl font-bold text-[#7AB8A8]">
+                <span className="text-2xl font-bold text-[#3D6B5C]">
                   LUMORA
                 </span>
-                <div className="text-sm text-[#2C3338]/60 -mt-1">Digital Sanctuary</div>
+                <div className="text-sm text-[#2C3338]/75 -mt-1">Digital Sanctuary</div>
               </div>
             </div>
 
@@ -67,7 +67,7 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
               <Button
                 type="submit"
                 size="icon"
-                className="absolute right-1 top-1 h-8 w-8 rounded-full bg-[#8FBC8F] text-white transition-transform hover:scale-105 hover:bg-[#7AB8A8] shadow-md"
+                className="absolute right-1 top-1 h-8 w-8 rounded-full bg-[#3D6B5C] text-white transition-transform hover:scale-105 hover:bg-[#335A4D] shadow-md"
               >
                 <Send className="h-4 w-4" />
                 <span className="sr-only">Subscribe</span>
@@ -78,19 +78,19 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
           <div>
             <h3 className="mb-4 text-lg font-semibold text-[#2C3338]">Product</h3>
             <nav className="space-y-2 text-sm">
-              <a href="#features" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#features" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Features
               </a>
-              <a href="#how-it-works" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#how-it-works" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 How It Works
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Pricing
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Roadmap
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 API
               </a>
             </nav>
@@ -99,19 +99,19 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
           <div>
             <h3 className="mb-4 text-lg font-semibold text-[#2C3338]">Resources</h3>
             <nav className="space-y-2 text-sm">
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Documentation
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Tutorials
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Community
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Blog
               </a>
-              <a href="#" className="block transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+              <a href="#" className="block transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
                 Support
               </a>
             </nav>
@@ -126,7 +126,7 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
                     <Button
                       variant="outline"
                       size="icon"
-                      className="rounded-full border-[#A8C5D4]/40 text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
+                      className="rounded-full border-[#A8C5D4]/40 text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
                     >
                       <Github className="h-4 w-4" />
                       <span className="sr-only">GitHub</span>
@@ -144,7 +144,7 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
                     <Button
                       variant="outline"
                       size="icon"
-                      className="rounded-full border-[#A8C5D4]/40 text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
+                      className="rounded-full border-[#A8C5D4]/40 text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
                     >
                       <Twitter className="h-4 w-4" />
                       <span className="sr-only">Twitter</span>
@@ -162,7 +162,7 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
                     <Button
                       variant="outline"
                       size="icon"
-                      className="rounded-full border-[#A8C5D4]/40 text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
+                      className="rounded-full border-[#A8C5D4]/40 text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
                     >
                       <Discord className="h-4 w-4" />
                       <span className="sr-only">Discord</span>
@@ -180,7 +180,7 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
                     <Button
                       variant="outline"
                       size="icon"
-                      className="rounded-full border-[#A8C5D4]/40 text-[#7AB8A8] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
+                      className="rounded-full border-[#A8C5D4]/40 text-[#3D6B5C] hover:bg-[#E8F0EC] hover:text-[#2C3338] bg-transparent"
                     >
                       <Mail className="h-4 w-4" />
                       <span className="sr-only">Email</span>
@@ -196,19 +196,19 @@ function Footerdemo({ onSubscribe }: FooterdemoProps) {
         </div>
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-[#A8C5D4]/30 pt-8 text-center md:flex-row">
-          <div className="flex items-center text-[#2C3338]/60 text-sm">
+          <div className="flex items-center text-[#2C3338]/75 text-sm">
             <span>© 2025 LUMORA. Made with</span>
             <Heart className="w-4 h-4 mx-1 text-[#8FBC8F] fill-current" />
             <span>for creators worldwide.</span>
           </div>
           <nav className="flex gap-4 text-sm">
-            <a href="#" className="transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+            <a href="#" className="transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
               Privacy Policy
             </a>
-            <a href="#" className="transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+            <a href="#" className="transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
               Terms of Service
             </a>
-            <a href="#" className="transition-colors hover:text-[#7AB8A8] text-[#2C3338]/60">
+            <a href="#" className="transition-colors hover:text-[#3D6B5C] text-[#2C3338]/75">
               Cookie Policy
             </a>
           </nav>

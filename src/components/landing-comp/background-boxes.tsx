@@ -93,7 +93,7 @@ const BoxesCore = ({ className, ...rest }: { className?: string }) => {
                     viewBox="0 0 24 24"
                     strokeWidth="1.5"
                     stroke="currentColor"
-                    className="absolute h-6 w-10 -top-[14px] -left-[22px] text-[#7AB8A8]/25 stroke-[1px] pointer-events-none"
+                    className="absolute h-6 w-10 -top-[14px] -left-[22px] text-[#3D6B5C]/25 stroke-[1px] pointer-events-none"
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m6-6H6" />
                   </svg>
