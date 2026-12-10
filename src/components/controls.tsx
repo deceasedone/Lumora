@@ -5,6 +5,7 @@ import type { RefObject } from "react"
 import {
   AllVideosListAtom,
   CurrentlyPlayingMediaAtom,
+  unplayableChannelsAtom,
   isMediaPlayingAtom,
   MediaDurationAtom,
   MediaProgressAtom,
@@ -31,6 +32,32 @@ import { AllVideoPanel } from "./overlay"
 import { Button } from "./ui/button"
 import { Slider } from "./ui/slider"
 
+// Steps through the playlist, skipping channels that already failed to embed
+// this visit; falls back to the plain neighbour if every one did.
+export function useChannelSwitcher() {
+  const [currentlyPlayingMedia, setCurrentlyPlayingMedia] = useAtom(CurrentlyPlayingMediaAtom)
+  const allVideosList = useAtomValue(AllVideosListAtom)
+  const unplayable = useAtomValue(unplayableChannelsAtom)
+
+  return (direction: "next" | "prev") => {
+    const count = allVideosList.length
+    if (count === 0) return
+
+    const currentIndex = allVideosList.findIndex((video) => video.url === currentlyPlayingMedia?.src)
+    const step = direction === "next" ? 1 : -1
+
+    for (let i = 1; i <= count; i++) {
+      const candidate = allVideosList[(((currentIndex + step * i) % count) + count) % count]
+      if (!unplayable.has(candidate.url)) {
+        setCurrentlyPlayingMedia({ type: "video", src: candidate.url })
+        return
+      }
+    }
+    const fallback = allVideosList[(((currentIndex + step) % count) + count) % count]
+    setCurrentlyPlayingMedia({ type: "video", src: fallback.url })
+  }
+}
+
 export function PlayerControls({
   playerRef,
 }: {
@@ -39,10 +66,7 @@ export function PlayerControls({
   const [isPlaying, setIsPlaying] = useAtom(isMediaPlayingAtom)
   const [volume, setVolume] = useAtom(playerVolumeAtom)
   const [videoProgress, setVideoProgress] = useAtom(MediaProgressAtom)
-  const [currentlyPlayingMedia, setCurrentlyPlayingMedia] = useAtom(
-    CurrentlyPlayingMediaAtom
-  )
-  const allVideosList = useAtomValue(AllVideosListAtom)
+  const currentlyPlayingMedia = useAtomValue(CurrentlyPlayingMediaAtom)
 
   const [isHoveringVolume, setIsHoveringVolume] = useState<boolean>(false)
   const firstRun = useRef(true)
@@ -68,26 +92,9 @@ export function PlayerControls({
   const duration = useAtomValue(MediaDurationAtom)
   const isLive = !duration || !isFinite(duration)
 
-  const handleChannelChange = (direction: "next" | "prev") => {
-    const currentIndex = allVideosList.findIndex(
-      (video) => video.url === currentlyPlayingMedia?.src
-    )
+  const handleChannelChange = useChannelSwitcher()
 
-    let nextIndex = 0
 
-    if (currentIndex === -1) {
-      nextIndex = 0
-    } else if (direction === "next") {
-      nextIndex =
-        currentIndex === allVideosList.length - 1 ? 0 : currentIndex + 1
-    } else {
-      nextIndex =
-        currentIndex === 0 ? allVideosList.length - 1 : currentIndex - 1
-    }
-
-    const nextVideo = allVideosList[nextIndex]
-    setCurrentlyPlayingMedia({ type: "video", src: nextVideo.url })
-  }
 
   const handleVolumeChange = (direction: "up" | "down") => {
     const currentVol = volume[0]

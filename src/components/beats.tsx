@@ -1,13 +1,13 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
-import { openAmbientDrawerAtom } from "@/context/data"
+import { ambientRequestAtom, openAmbientDrawerAtom } from "@/context/data"
+import { ambientMixAtom, type AmbientMix } from "@/context/settings"
 import { SOUND_SCENES, SoundScene } from "@/data/sounds"
-import { getSetting, setSetting } from "@/utils/idb.util"
 import { saveSettings } from "@/hooks/use-settings-sync"
 import { useAtom } from "jotai"
-import { PlayIcon, Square } from "lucide-react"
+import { PlayIcon, RotateCcw, Square } from "lucide-react"
 import { toast } from "sonner"
 
 import { cn } from "@/lib/utils"
@@ -26,9 +26,8 @@ const ReactPlayer = dynamic(() => import("react-player"), {
 })
 
 const DEFAULT_SCENE_VOLUME = 70
-const MIX_SETTING_KEY = "ambientMix"
 
-type AmbientMix = { active: string[]; volumes: Record<string, number> }
+const isScene = (id: string) => SOUND_SCENES.some((s) => s.id === id)
 
 type BeatCardProps = {
   scene: SoundScene
@@ -85,38 +84,50 @@ function BeatCard({ scene, isActive, isLoading, onToggle }: BeatCardProps) {
 }
 
 export function AudioManager() {
+  // Nothing plays on load: browsers block sound without a gesture, and a mix
+  // starting by itself is a surprise. The saved mix is offered as "resume".
   const [activeSounds, setActiveSounds] = useState<Set<string>>(new Set())
   const [loadingSounds, setLoadingSounds] = useState<Set<string>>(new Set())
   const [readySounds, setReadySounds] = useState<Set<string>>(new Set())
-  const [sceneVolumes, setSceneVolumes] = useState<Record<string, number>>({})
-  const [restored, setRestored] = useState(false)
+  const [mix, setMix] = useAtom(ambientMixAtom)
+
+  const sceneVolumes = useMemo(() => mix?.volumes ?? {}, [mix])
+  const lastMix = useMemo(() => (mix?.active ?? []).filter(isScene), [mix])
 
   const playerRefs = useRef<Map<string, unknown>>(new Map())
 
   const [drawerOpen, setDrawerOpen] = useAtom(openAmbientDrawerAtom)
+  const [request, setRequest] = useAtom(ambientRequestAtom)
+
+  // Swap to a whole mix at once (a Space). Sounds already playing keep going.
+  useEffect(() => {
+    if (!request || !mix) return
+    const ids = Object.keys(request.volumes).filter(isScene)
+    setMix({ active: ids, volumes: { ...mix.volumes, ...request.volumes } })
+    setActiveSounds(new Set(ids))
+    setLoadingSounds(new Set(ids.filter((id) => !readySounds.has(id))))
+    setReadySounds((prev) => new Set([...prev].filter((id) => ids.includes(id))))
+    setRequest(null)
+  }, [request, mix, readySounds, setMix, setRequest])
+
+  // Remember what's playing as the mix to resume next time.
+  useEffect(() => {
+    if (!mix || activeSounds.size === 0) return
+    const active = Array.from(activeSounds)
+    if (active.length === mix.active.length && active.every((id) => mix.active.includes(id))) return
+    setMix({ ...mix, active })
+  }, [activeSounds, mix, setMix])
 
   useEffect(() => {
-    ;(async () => {
-      const saved = await getSetting<AmbientMix>(MIX_SETTING_KEY)
-      if (saved) {
-        const valid = (saved.active ?? []).filter((id) =>
-          SOUND_SCENES.some((s) => s.id === id)
-        )
-        setActiveSounds(new Set(valid))
-        setLoadingSounds(new Set(valid))
-        setSceneVolumes(saved.volumes ?? {})
-      }
-      setRestored(true)
-    })()
-  }, [])
-
-  useEffect(() => {
-    if (!restored) return
-    const mix: AmbientMix = { active: Array.from(activeSounds), volumes: sceneVolumes }
-    setSetting<AmbientMix>(MIX_SETTING_KEY, mix)
+    if (!mix) return
     const t = setTimeout(() => void saveSettings({ ambientMix: mix }), 1200)
     return () => clearTimeout(t)
-  }, [activeSounds, sceneVolumes, restored])
+  }, [mix])
+
+  const resumeLastMix = () => {
+    setLoadingSounds(new Set(lastMix))
+    setActiveSounds(new Set(lastMix))
+  }
 
   const toggleSound = (sceneId: string) => {
     const isActive = activeSounds.has(sceneId)
@@ -177,7 +188,10 @@ export function AudioManager() {
   }
 
   const setSceneVolume = (sceneId: string, value: number) => {
-    setSceneVolumes((prev) => ({ ...prev, [sceneId]: value }))
+    setMix((prev: AmbientMix | null) => {
+      const base = prev ?? { active: [], volumes: {} }
+      return { ...base, volumes: { ...base.volumes, [sceneId]: value } }
+    })
   }
 
   return (
@@ -197,8 +211,16 @@ export function AudioManager() {
                 size="sm"
                 onClick={stopAllSounds}
                 className="absolute top-4 right-4 gap-2"
+                aria-label="Stop all sounds"
               >
                 <Square className="h-4 w-4" />
+              </Button>
+            )}
+            {activeSounds.size === 0 && lastMix.length > 0 && (
+              <Button variant="outline" size="sm" onClick={resumeLastMix} className="mx-auto gap-2">
+                <RotateCcw className="h-4 w-4" />
+                Resume your mix ·{" "}
+                {lastMix.map((id) => SOUND_SCENES.find((s) => s.id === id)?.name).join(", ")}
               </Button>
             )}
           </DrawerHeader>
