@@ -9,8 +9,11 @@ export type AuthStatus = "loading" | "authed" | "anon"
 const HINT_KEY = "lumora.hasSession"
 export const USER_DATA_KEY = "userData"
 
+export type SessionUser = { id: string; name: string; email: string }
+
 let accessToken: string | null = null
 let status: AuthStatus = "loading"
+let currentUser: SessionUser | null = null
 
 const listeners = new Set<(s: AuthStatus) => void>()
 
@@ -43,6 +46,10 @@ export function getAuthStatus(): AuthStatus {
   return status
 }
 
+export function getCurrentUser(): SessionUser | null {
+  return currentUser
+}
+
 export function hadSessionBefore(): boolean {
   if (typeof window === "undefined") return false
   try {
@@ -52,9 +59,10 @@ export function hadSessionBefore(): boolean {
   }
 }
 
-export function setSession(token: string, user?: unknown) {
+export function setSession(token: string, user?: { id: string | number; name: string; email: string }) {
   accessToken = token
   status = "authed"
+  if (user) currentUser = { id: String(user.id), name: user.name, email: user.email }
   try {
     localStorage.setItem(HINT_KEY, "1")
     if (user) localStorage.setItem(USER_DATA_KEY, JSON.stringify(user))
@@ -64,9 +72,20 @@ export function setSession(token: string, user?: unknown) {
   emit()
 }
 
+export function updateCurrentUser(patch: Partial<Omit<SessionUser, "id">>) {
+  if (!currentUser) return
+  currentUser = { ...currentUser, ...patch }
+  try {
+    localStorage.setItem(USER_DATA_KEY, JSON.stringify(currentUser))
+  } catch {
+    // Cache only; the server copy is authoritative.
+  }
+}
+
 export function clearSession() {
   accessToken = null
   status = "anon"
+  currentUser = null
   try {
     localStorage.removeItem(HINT_KEY)
     localStorage.removeItem(USER_DATA_KEY)

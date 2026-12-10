@@ -73,6 +73,8 @@ export interface JournalEntry {
 import {
   clearSession,
   getAccessToken,
+  getAuthStatus,
+  hadSessionBefore,
   markAnonymous,
   setSession,
   USER_DATA_KEY,
@@ -90,6 +92,23 @@ export class ApiError extends Error {
 }
 
 const baseUrl = () => process.env.NEXT_PUBLIC_API_URL ?? '';
+
+// A sleeping free-tier host can take most of a minute to answer its first
+// request, so the calls a user waits on during sign-in get a long fuse.
+const AUTH_TIMEOUT_MS = 60000;
+const DEFAULT_TIMEOUT_MS = 20000;
+
+let warmedUp = false;
+
+// Fire-and-forget wake-up for the API host and database. Called when someone
+// lands on a page that leads to sign-in, so they're awake by the time it's submitted.
+export function warmUpApi() {
+  if (warmedUp || typeof window === 'undefined') return;
+  warmedUp = true;
+  fetch(baseUrl() + '/health', { cache: 'no-store', keepalive: true }).catch(() => {
+    warmedUp = false;
+  });
+}
 
 let redirectingToAuth = false;
 
@@ -111,11 +130,14 @@ async function refreshAccessToken(): Promise<string | null> {
 
   refreshInFlight = (async () => {
     try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
       const response = await fetch(baseUrl() + '/auth/refresh', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timer));
       if (!response.ok) {
         markAnonymous();
         return null;
@@ -136,10 +158,16 @@ async function refreshAccessToken(): Promise<string | null> {
 
 // Called once on app boot to turn the refresh cookie back into a live session.
 export async function restoreSession(): Promise<boolean> {
+  // Nobody has signed in on this browser, so this is a guest. Asking the
+  // server would only cost a round trip (or a cold-start wait) to learn that.
+  if (!hadSessionBefore()) {
+    markAnonymous();
+    return false;
+  }
   return (await refreshAccessToken()) !== null;
 }
 
-async function rawFetch(endpoint: string, options: RequestInit, token: string | null) {
+async function rawFetch(endpoint: string, options: RequestInit, token: string | null, timeoutMs: number) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -147,7 +175,7 @@ async function rawFetch(endpoint: string, options: RequestInit, token: string | 
   if (token) headers['Authorization'] = 'Bearer ' + token;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     return await fetch(baseUrl() + endpoint, {
@@ -167,12 +195,19 @@ async function apiFetch<T = void>(endpoint: string, options: RequestInit = {}): 
     endpoint.startsWith('/auth/register') ||
     endpoint.startsWith('/auth/refresh');
 
+  const timeoutMs = isAuthEntry ? AUTH_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+
+  // Guests use browser storage; a stray account call must not bounce them to sign-in.
+  if (!isAuthEntry && !getAccessToken() && getAuthStatus() === 'anon') {
+    throw new ApiError('Sign in to use this.', 401);
+  }
+
   let response: Response;
   try {
-    response = await rawFetch(endpoint, options, getAccessToken());
+    response = await rawFetch(endpoint, options, getAccessToken(), timeoutMs);
   } catch (networkError) {
     if ((networkError as Error).name === 'AbortError') {
-      throw new ApiError('Request timed out - check the backend is running and reachable.', 0);
+      throw new ApiError('The server took too long to respond. Please try again in a moment.', 0);
     }
     console.error('Network error:', networkError);
     throw new ApiError('Network error: Could not reach the server.', 0);
@@ -183,7 +218,7 @@ async function apiFetch<T = void>(endpoint: string, options: RequestInit = {}): 
     const fresh = await refreshAccessToken();
     if (fresh) {
       try {
-        response = await rawFetch(endpoint, options, fresh);
+        response = await rawFetch(endpoint, options, fresh, timeoutMs);
       } catch {
         throw new ApiError('Network error: Could not reach the server.', 0);
       }
@@ -198,12 +233,15 @@ async function apiFetch<T = void>(endpoint: string, options: RequestInit = {}): 
       errorData = { message: response.statusText || 'An unknown error occurred' };
     }
 
-    if ((response.status === 401 || response.status === 403) && !isAuthEntry) {
+    // Only a 401 that survived the refresh above means the session is gone.
+    // 403 is "not allowed", which must surface as an error, not a sign-out.
+    if (response.status === 401 && !isAuthEntry) {
       handleSessionExpired();
       throw new ApiError('Your session expired. Please sign in again.', response.status);
     }
 
-    console.error('API Error:', {
+    // 4xx are expected user-facing outcomes (bad input, wrong password); only 5xx is a real fault.
+    (response.status >= 500 ? console.error : console.warn)('API Error:', {
       endpoint,
       status: response.status,
       statusText: response.statusText,
@@ -429,6 +467,28 @@ export const getSessionSummary = (days = 30): Promise<DailySummaryRow[]> =>
   apiFetch(`/sessions/summary?days=${days}`);
 
 // ==================================
+// GUEST IMPORT API
+// ==================================
+export interface ImportPayload {
+  todos: {
+    task: string;
+    date: string | null;
+    completed: boolean;
+    priority: Priority;
+    tags: string[];
+    notes: string | null;
+    dueTime: string | null;
+    position: number;
+    completedAt: string | null;
+    createdAt: string;
+  }[];
+  journal: { title: string; content: string; createdAt: string; updatedAt: string }[];
+}
+
+export const importGuestData = (payload: ImportPayload): Promise<{ todos: number; journal: number }> =>
+  apiFetch('/import', { method: 'POST', body: JSON.stringify(payload) });
+
+// ==================================
 // SETTINGS API
 // ==================================
 export interface SyncedSettings {
@@ -440,7 +500,20 @@ export interface SyncedSettings {
   lastChannel?: string;
   playerVolume?: number;
   lastWallpaperId?: string;
-  worldClockLocations?: unknown[];
+  worldClockLocations?: { city: string; timezone: string; country: string; flag: string }[];
+  playlist?: { id?: string; title: string; url: string; author?: string }[];
+  stickyNotes?: StickyNoteData[];
+}
+
+export type NoteColor = 'yellow' | 'pink' | 'green' | 'blue' | 'lavender';
+
+// Position is a fraction of the screen, so a note keeps its place on any monitor.
+export interface StickyNoteData {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: NoteColor;
 }
 
 export const getSettings = (): Promise<{ data: SyncedSettings; updated_at: string | null }> =>

@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Eye, EyeOff, Mail, ArrowRight, X, Sparkles, Lock, User } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
-import { login, register } from "@/utils/api";
+import { login, register, warmUpApi } from "@/utils/api";
+import { countGuestData } from "@/utils/guest-store";
 import { useRouter } from "next/navigation";
 
 interface AuthPageProps {
@@ -24,16 +25,35 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
   const [formData, setFormData] = useState({
     email: initialEmail,
     password: "",
-    confirmPassword: "",
-    firstName: "",
-    lastName: "",
+    name: "",
   })
+  const [slowServer, setSlowServer] = useState<0 | 1 | 2>(0)
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [nextPath, setNextPath] = useState("/dashboard");
+  const [guestItems, setGuestItems] = useState({ todos: 0, journal: 0 });
   const [particles, setParticles] = useState<
     { left: number; top: number; duration: number; delay: number }[]
   >([]);
+
+  // Wake the API and database while the form is being filled in.
+  useEffect(() => {
+    warmUpApi();
+  }, []);
+
+  // A sleeping host can take most of a minute; say so instead of looking stuck.
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowServer(0);
+      return;
+    }
+    const first = setTimeout(() => setSlowServer(1), 3000);
+    const second = setTimeout(() => setSlowServer(2), 15000);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(second);
+    };
+  }, [isLoading]);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -54,7 +74,14 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
     }
     const next = params.get("next");
     if (next && next.startsWith("/") && !next.startsWith("//")) setNextPath(next);
+    if (params.get("mode") === "signup") setMode("signup");
+    countGuestData().then(setGuestItems, () => undefined);
   }, []);
+
+  const guestSummary = [
+    guestItems.todos ? `${guestItems.todos} ${guestItems.todos === 1 ? "task" : "tasks"}` : "",
+    guestItems.journal ? `${guestItems.journal} ${guestItems.journal === 1 ? "journal entry" : "journal entries"}` : "",
+  ].filter(Boolean).join(" and ");
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -62,23 +89,20 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
     setError(null);
+    if (mode === "signup" && formData.password.length < 8) {
+      setError("Use at least 8 characters for your password.");
+      return;
+    }
+    setIsLoading(true);
     try {
       let result;
       if (mode === "login") {
         result = await login(formData.email, formData.password);
       } else {
-        if (formData.password !== formData.confirmPassword) {
-          setError("Passwords do not match");
-          setIsLoading(false);
-          return;
-        }
-        result = await register(
-          formData.firstName + (formData.lastName ? " " + formData.lastName : ""),
-          formData.email,
-          formData.password
-        );
+        // Name is optional; fall back to the part of the email before the @.
+        const name = formData.name.trim() || formData.email.split("@")[0];
+        result = await register(name, formData.email, formData.password);
       }
       if (result && result.token) {
         // login()/register() already put the token in memory and set the cookie.
@@ -95,13 +119,8 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
 
   const switchMode = (newMode: "login" | "signup") => {
     setMode(newMode)
-    setFormData((prev) => ({
-      email: prev.email,
-      password: "",
-      confirmPassword: "",
-      firstName: "",
-      lastName: "",
-    }))
+    setError(null)
+    setFormData((prev) => ({ email: prev.email, password: "", name: "" }))
   }
 
   return (
@@ -156,7 +175,7 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
               </div>
               <div>
                 <h1 className="text-2xl font-bold text-[#2C3338]">LUMORA</h1>
-                <p className="text-[#2C3338]/60 text-sm">Digital Sanctuary</p>
+                <p className="text-[#2C3338]/75 text-sm">Digital Sanctuary</p>
               </div>
             </div>
 
@@ -164,7 +183,7 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
             <h2 className="text-5xl font-bold text-[#2C3338] mb-6 leading-tight">
               Transform Your
               <br />
-              <span className="text-[#7AB8A8]">
+              <span className="text-[#3D6B5C]">
                 Productivity
               </span>
             </h2>
@@ -205,7 +224,7 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
               <button
                 onClick={() => switchMode("login")}
                 className={`flex-1 py-3 px-6 rounded-xl text-sm font-medium transition-all duration-200 ${
-                  mode === "login" ? "bg-white text-[#2C3338] shadow-sm" : "text-[#2C3338]/60 hover:text-[#2C3338]"
+                  mode === "login" ? "bg-white text-[#2C3338] shadow-sm" : "text-[#2C3338]/75 hover:text-[#2C3338]"
                 }`}
               >
                 Sign In
@@ -213,7 +232,7 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
               <button
                 onClick={() => switchMode("signup")}
                 className={`flex-1 py-3 px-6 rounded-xl text-sm font-medium transition-all duration-200 ${
-                  mode === "signup" ? "bg-white text-[#2C3338] shadow-sm" : "text-[#2C3338]/60 hover:text-[#2C3338]"
+                  mode === "signup" ? "bg-white text-[#2C3338] shadow-sm" : "text-[#2C3338]/75 hover:text-[#2C3338]"
                 }`}
               >
                 Sign Up
@@ -240,7 +259,7 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
                   </motion.h3>
                 </AnimatePresence>
 
-                <p className="text-[#2C3338]/60">
+                <p className="text-[#2C3338]/75">
                   {mode === "login" ? "Sign in to your account" : "Join the productivity revolution"}
                 </p>
               </div>
@@ -262,33 +281,21 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
                     <div className="text-red-500 text-sm mb-2 text-center">{error}</div>
                   )}
                   {mode === "signup" && (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="firstName" className="text-[#2C3338]/80 text-sm font-medium">
-                          First Name
-                        </Label>
+                    <div>
+                      <Label htmlFor="name" className="text-[#2C3338]/80 text-sm font-medium">
+                        Name <span className="font-normal text-[#2C3338]/75">(optional)</span>
+                      </Label>
+                      <div className="relative mt-1">
+                        <User className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#2C3338]/60" />
                         <Input
-                          id="firstName"
+                          id="name"
                           type="text"
-                          value={formData.firstName}
-                          onChange={(e) => handleInputChange("firstName", e.target.value)}
-                          className="mt-1 h-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/40 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
-                          placeholder="John"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor="lastName" className="text-[#2C3338]/80 text-sm font-medium">
-                          Last Name
-                        </Label>
-                        <Input
-                          id="lastName"
-                          type="text"
-                          value={formData.lastName}
-                          onChange={(e) => handleInputChange("lastName", e.target.value)}
-                          className="mt-1 h-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/40 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
-                          placeholder="Doe"
-                          required
+                          autoComplete="name"
+                          value={formData.name}
+                          onChange={(e) => handleInputChange("name", e.target.value)}
+                          className="h-12 pl-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/60 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
+                          placeholder="What should we call you?"
+                          maxLength={120}
                         />
                       </div>
                     </div>
@@ -299,13 +306,14 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
                       Email
                     </Label>
                     <div className="relative mt-1">
-                      <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#2C3338]/40" />
+                      <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#2C3338]/60" />
                       <Input
                         id="email"
                         type="email"
+                        autoComplete="email"
                         value={formData.email}
                         onChange={(e) => handleInputChange("email", e.target.value)}
-                        className="h-12 pl-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/40 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
+                        className="h-12 pl-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/60 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
                         placeholder="john@example.com"
                         required
                       />
@@ -317,20 +325,21 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
                       Password
                     </Label>
                     <div className="relative mt-1">
-                      <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#2C3338]/40" />
+                      <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#2C3338]/60" />
                       <Input
                         id="password"
                         type={showPassword ? "text" : "password"}
+                        autoComplete={mode === "login" ? "current-password" : "new-password"}
                         value={formData.password}
                         onChange={(e) => handleInputChange("password", e.target.value)}
-                        className="h-12 pl-12 pr-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/40 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
+                        className="h-12 pl-12 pr-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/60 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
                         placeholder="Enter your password"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 transform -translate-y-1/2 text-[#2C3338]/40 hover:text-[#2C3338] transition-colors"
+                        className="absolute right-4 top-1/2 transform -translate-y-1/2 text-[#2C3338]/60 hover:text-[#2C3338] transition-colors"
                       >
                         {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                       </button>
@@ -338,29 +347,13 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
                   </div>
 
                   {mode === "signup" && (
-                    <div>
-                      <Label htmlFor="confirmPassword" className="text-[#2C3338]/80 text-sm font-medium">
-                        Confirm Password
-                      </Label>
-                      <div className="relative mt-1">
-                        <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-[#2C3338]/40" />
-                        <Input
-                          id="confirmPassword"
-                          type="password"
-                          value={formData.confirmPassword}
-                          onChange={(e) => handleInputChange("confirmPassword", e.target.value)}
-                          className="h-12 pl-12 bg-[#E8F0EC] border-[#A8C5D4]/40 text-[#2C3338] placeholder:text-[#2C3338]/40 rounded-xl focus:border-[#7AB8A8] focus:ring-1 focus:ring-[#7AB8A8]"
-                          placeholder="Confirm your password"
-                          required
-                        />
-                      </div>
-                    </div>
+                    <p className="-mt-2 text-xs text-[#2C3338]/75">At least 8 characters.</p>
                   )}
 
                   <Button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full h-12 bg-[#8FBC8F] hover:bg-[#7AB8A8] text-white font-semibold rounded-xl transition-all duration-200 disabled:opacity-50 group"
+                    className="w-full h-12 bg-[#3D6B5C] hover:bg-[#335A4D] text-white font-semibold rounded-xl transition-all duration-200 disabled:opacity-50 group"
                   >
                     {isLoading ? (
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -371,27 +364,46 @@ export function AuthPage({ onClose, initialMode = "login", initialEmail = "" }: 
                       </>
                     )}
                   </Button>
+                  {guestSummary && (
+                    <p className="text-center text-xs text-[#2C3338]/75">
+                      The {guestSummary} you made as a guest will be saved to this account.
+                    </p>
+                  )}
+                  {slowServer > 0 && (
+                    <p role="status" className="text-center text-xs text-[#2C3338]/75">
+                      {slowServer === 1
+                        ? "Waking up the server…"
+                        : "Still waking up — the first sign-in after a quiet spell can take up to a minute."}
+                    </p>
+                  )}
                 </motion.form>
               </AnimatePresence>
 
               {/* Footer */}
               <div className="mt-6 text-center">
-                {mode === "login" ? (
-                  <button className="text-[#7AB8A8] hover:text-[#2C3338] text-sm transition-colors">
-                    Forgot your password?
-                  </button>
-                ) : (
-                  <p className="text-[#2C3338]/60 text-sm">
+                {mode === "login" ? null : (
+                  <p className="text-[#2C3338]/75 text-sm mb-3">
                     By signing up, you agree to our{" "}
-                    <a href="#" className="text-[#7AB8A8] hover:text-[#2C3338] transition-colors">
+                    <a href="#" className="text-[#3D6B5C] hover:text-[#2C3338] transition-colors">
                       Terms
                     </a>{" "}
                     and{" "}
-                    <a href="#" className="text-[#7AB8A8] hover:text-[#2C3338] transition-colors">
+                    <a href="#" className="text-[#3D6B5C] hover:text-[#2C3338] transition-colors">
                       Privacy Policy
                     </a>
                   </p>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose?.();
+                    // Lobbies need an account, so a guest lands on the dashboard instead.
+                    router.push(nextPath.startsWith("/lobby") ? "/dashboard" : nextPath);
+                  }}
+                  className="text-sm text-[#2C3338]/75 underline-offset-4 transition-colors hover:text-[#2C3338] hover:underline"
+                >
+                  Continue without an account
+                </button>
               </div>
             </div>
 
